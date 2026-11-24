@@ -10,6 +10,13 @@ final class AntiCropSession {
   var busy = false
   var progress = 0.0
   var phase = ""
+  var notice: String?
+  /// The source when it's a working copy, and the steps up to the version opened.
+  private(set) var sourceCopy: UUID?
+  private var sourceLineage: [WorkingStep] = []
+  private var originalStep: WorkingStep?
+  /// What it's called: the file's name, or the working copy's.
+  private(set) var sourceName = ""
   private var workspace: MediaWorkspace?
   private var task: Task<Void, Never>?
   private var job: MediaRenderJob?
@@ -66,7 +73,13 @@ final class AntiCropSession {
     edit.remove_start_px = max(1, dimension / 3)
     edit.remove_end_px = max(2, dimension * 2 / 3)
   }
-  func open(_ url: URL, removeAfter: Bool = false) {
+  /// A working copy as the source: the cut becomes its next step.
+  func openCopy(_ copy: WorkingCopy) {
+    guard let url = WorkingCopies.shared.url(copy) else { return }
+    open(url, name: "\(copy.name).png", copy: copy)
+  }
+
+  func open(_ url: URL, removeAfter: Bool = false, name: String? = nil, copy: WorkingCopy? = nil) {
     guard !busy else { return }
     busy = true
     error = nil
@@ -90,7 +103,12 @@ final class AntiCropSession {
         }
         if let previous = source?.url { try? FileManager.default.removeItem(at: previous) }
         source = imported
-        edit.source_ref = url.lastPathComponent
+        sourceName = name ?? url.lastPathComponent
+        sourceCopy = copy?.id
+        sourceLineage = copy?.lineage ?? []
+        originalStep = nil
+        notice = nil
+        edit.source_ref = sourceName
         reset()
         undoEdits = []
         result = nil
@@ -120,7 +138,10 @@ final class AntiCropSession {
       }
     }
   }
-  func export() {
+  /// Export: the cut photo goes in the tray as a working copy. With `save`,
+  /// the one step of before: the PNG itself, to save to Photos or share.
+  func export(save: Bool = false) {
+    guard save else { return exportCopy() }
     guard !busy, let source, let workspace else { return }
     let snapshot = edit
     let job = MediaRenderJob()
@@ -153,6 +174,46 @@ final class AntiCropSession {
       } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
   }
+  private func exportCopy() {
+    guard !busy, let source, let workspace else { return }
+    let snapshot = edit
+    let keepOriginal = sourceLineage.isEmpty && originalStep == nil
+    let store = WorkingCopies.shared.directory
+    let stem = (sourceName as NSString).deletingPathExtension
+    let job = MediaRenderJob()
+    self.job = job
+    busy = true
+    progress = 0
+    phase = "Exporting original pixels…"
+    error = nil
+    result = nil
+    task = Task {
+      defer {
+        busy = false
+        self.job = nil
+      }
+      do {
+        let worker = Task.detached(priority: .userInitiated) { () throws -> (URL, WorkingStep?) in
+          let made = try AntiCropBridge.export(source: source, edit: snapshot, workspace: workspace, job: job) { value in
+            Task { @MainActor [weak self] in self?.progress = value }
+          }
+          guard keepOriginal, let store else { return (made, nil) }
+          return (made, try WorkingCopies.keepOriginal(source.url, name: stem, in: store))
+        }
+        let (output, original) = try await withTaskCancellationHandler { try await worker.value } onCancel: {
+          job.cancel()
+          worker.cancel()
+        }
+        if let original { originalStep = original }
+        let lineage = sourceLineage.isEmpty ? (originalStep.map { [$0] } ?? []) : sourceLineage
+        WorkingCopies.shared.add(made: [(output, "\(stem)-anticrop")], tool: .antiCrop, lineage: lineage, format: .png,
+                                 keywords: [], folder: nil, replacing: sourceCopy)
+        notice = "Cut · in the working copies. Cut again, crop it, or save it from the tray."
+        WorkingCopies.shared.notice = nil
+      } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+  }
+
   func cancel() {
     job?.cancel()
     task?.cancel()

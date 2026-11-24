@@ -36,6 +36,8 @@ enum MultiCropCommand: Equatable {
   case rotate(Double)
   case turn(Int)
   case toggleCorners, remove, useLast, make, escape, undo, redo
+  /// ⌥↵: the one step of before, made and saved, not kept as working copies.
+  case makeAndSave
   case zoom(CanvasZoomCommand)
   /// `#`: then pick the boxes in their new order.
   case renumber
@@ -67,7 +69,7 @@ enum MultiCropKeymap {
       return modifiers.contains(.option) ? .resize(dw: x * step, dh: y * step) : .move(dx: x * step, dy: y * step)
     }
     switch key {
-    case .return: return .make
+    case .return: return modifiers.contains(.option) ? .makeAndSave : .make
     case .escape: return .escape
     case .delete, .deleteForward: return .remove
     case .tab: return shift ? .previous : .next
@@ -105,6 +107,8 @@ enum GlueCommand: Equatable {
   case before(Bool?)
   case turn(Int)
   case remove, lineUp, glue, escape, undo, redo
+  /// ⌥↵: glued and saved in one step, not kept as a working copy.
+  case glueAndSave
   case zoom(CanvasZoomCommand)
 }
 
@@ -129,7 +133,7 @@ enum GlueKeymap {
       return along != 0 ? .seam(Double(along * step)) : .offset(across * step)
     }
     switch key {
-    case .return: return .glue
+    case .return: return modifiers.contains(.option) ? .glueAndSave : .glue
     case .escape: return .escape
     case .delete, .deleteForward: return .remove
     case .tab: return shift ? .previous : .next

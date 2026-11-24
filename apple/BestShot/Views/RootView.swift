@@ -61,6 +61,20 @@ struct RootView: View {
         } detail: {
             detailView
                 .environment(\.showRank, ShowRankAction { selection = .rank })
+                // The working-copy tray sends a copy on to another tool.
+                .environment(\.openTool, OpenToolAction { tool in
+                    switch tool {
+                    case .multiCrop: selection = .multiCrop
+                    case .glue: selection = .glue
+                    case .antiCrop:
+                        #if os(iOS)
+                        selection = .antiCrop
+                        #else
+                        break
+                        #endif
+                    case .original: break
+                    }
+                })
                 .environment(\.reselectSignal, selection.map { reselects.signal($0) } ?? 0)
                 #if os(iOS)
                 .toolbar {

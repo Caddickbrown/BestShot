@@ -270,6 +270,7 @@ final class GlueSession {
     case .remove: if let i = focused { removePhoto(i) }
     case .lineUp: lineUp()
     case .glue: glue()
+    case .glueAndSave: glue(save: true)
     case .undo: undo()
     case .redo: redo()
     case .zoom(let z): zoom = ZoomCanvas<EmptyView>.step(zoom, z)
@@ -325,6 +326,14 @@ final class GlueSession {
     }
   }
 
+  /// Working copies from the tray, read from the store, named as they are there.
+  func addCopies(_ copies: [WorkingCopy]) {
+    let tray = WorkingCopies.shared
+    let picked = copies.compactMap { c in tray.url(c).map { (c, $0) } }
+    guard !picked.isEmpty else { return }
+    add(picked.map(\.1), origins: picked.map { WorkingCopy.origin($0.0) }, keywords: picked.map(\.0.keywords))
+  }
+
   func addPhotos(_ items: [PhotosPickerItem]) {
     guard !busy, !items.isEmpty else { return }
     busy = true
@@ -350,7 +359,11 @@ final class GlueSession {
 
   // MARK: - Making the file
 
-  func glue() {
+  /// Glue: the new photo goes in the tray as a working copy, to crop, glue
+  /// again or save. With `save`, the one step of before: the file itself (in
+  /// Folders, written beside the first photo).
+  func glue(save: Bool = false) {
+    guard save else { return glueCopy() }
     guard !busy, let workspace, images.count >= 2, plan != nil else { return }
     let snapshot = edit
     let images = images
@@ -386,6 +399,46 @@ final class GlueSession {
         let text = "Glued · \(url.lastPathComponent)"
         notice = text
         onMade?([url], text)
+      } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+  }
+
+  /// Glued into the tray, kept losslessly (PNG) until it's saved.
+  private func glueCopy() {
+    guard !busy, let workspace, images.count >= 2, plan != nil else { return }
+    let snapshot = edit
+    let images = images
+    let format = format
+    let beside = beside
+    let name = mediaGlueName(stem: images[0].stem, ext: format.ext, existing: beside.map(ToolImaging.names(in:)) ?? [])
+    var keywords: [String] = []
+    for image in images { for k in image.keywords where !keywords.contains(k) { keywords.append(k) } }
+    let job = MediaRenderJob()
+    self.job = job
+    busy = true
+    progress = 0
+    phase = "Gluing…"
+    error = nil
+    result = nil
+    task = Task {
+      defer {
+        busy = false
+        self.job = nil
+      }
+      do {
+        let worker = Task.detached(priority: .userInitiated) { () throws -> URL in
+          try GlueBridge.export(
+            config: snapshot, images: images, format: format, name: name, encodeAs: .png, workspace: workspace, job: job
+          ) { value in Task { @MainActor [weak self] in self?.progress = value } }
+        }
+        let url = try await withTaskCancellationHandler { try await worker.value } onCancel: {
+          job.cancel()
+          worker.cancel()
+        }
+        let stem = (name as NSString).deletingPathExtension
+        WorkingCopies.shared.add(made: [(url, stem)], tool: .glue, lineage: [], format: format, keywords: keywords, folder: beside)
+        notice = "Glued · \(stem) is in the working copies. Glue again, crop it, or save it from the tray."
+        WorkingCopies.shared.notice = nil
       } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
   }

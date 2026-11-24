@@ -4,6 +4,31 @@ What's changed in BestShot, newest first, in plain English. The same text goes
 in the GitHub release and the App Store's "What's New", and the newest entry
 shows once on the device after an update.
 
+## Unreleased — Working copies (24 November 2026)
+
+### Multi Crop, Glue and Anti-Crop
+- Make (and Glue, and Anti-Crop's Cut) no longer stops at saving: what's made
+  goes into a tray of working copies along the bottom of the tool. Nothing
+  goes to Photos or a folder until you press Save.
+- Any working copy can go straight back into a tool: Multi Crop it again (and
+  again), glue several together, or Anti-Crop one. Each copy keeps its
+  history, original → crop → crop: step back, step forward, or start again
+  from the original.
+- Save one, the selected ones or all of them, to Photos (or Files) on iPhone
+  and iPad, to a folder on the Mac, or beside the photos in Folders, in the
+  order they're in (Renumber's order for Multi Crop). Discard one or all, with
+  Undo. The originals are never touched.
+- Working copies are kept losslessly on the device, so a crash or switching
+  apps loses nothing, and saved as JPEG (or the format chosen) only once.
+  The tray says how much space they use; copies untouched for 7 days are
+  cleared when BestShot starts.
+- The old one step is still there: Make and Save (⌥↵), Glue and Save (⌥↵),
+  and Export and Save in Anti-Crop. In Folders they're Make Beside and Glue
+  Beside.
+- Keys on the Mac and iPad keyboards: ⌥⌘S save, ⌥⌘⌫ discard, ⌥⌘Z bring back,
+  ⌥⌘← and ⌥⌘→ step back and forward, ⌥⌘O start again, ⌥⌘C Multi Crop again,
+  ⌥⌘G glue. In Folders, ⌥⌘V shows the working copies.
+
 ## Unreleased — Multi Crop and Glue extras (20 November 2026)
 
 ### Multi Crop

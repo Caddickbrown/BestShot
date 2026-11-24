@@ -29,6 +29,8 @@ struct BestShotApp: App {
         } catch {
             fatalError("Failed to create ModelContainer: \(error)")
         }
+        // The working copies: opened now so copies untouched for 7 days are cleared at launch.
+        _ = WorkingCopies.shared
         #if os(iOS)
         MonitorDisplay.shared.start(container: container)
         BestShotCommandMenu.install()

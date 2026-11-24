@@ -193,7 +193,8 @@ enum MultiCropBridge {
   /// Makes one new file per box into `workspace` (named as they'll be
   /// published), in output order. The source is only read.
   static func export(
-    source: ToolImage, boxes: [CropBoxModel], trim: Int, order: [String] = [], format: ToolOutputFormat, existing: [String],
+    source: ToolImage, boxes: [CropBoxModel], trim: Int, order: [String] = [], format: ToolOutputFormat,
+    encodeAs: ToolOutputFormat? = nil, existing: [String],
     workspace: MediaWorkspace, job: MediaRenderJob, progress: @escaping @Sendable (Double) -> Void
   ) throws -> [URL] {
     let json = try config(
@@ -213,11 +214,14 @@ enum MultiCropBridge {
         let cut = workspace.url("rgba")
         defer { try? FileManager.default.removeItem(at: cut) }
         try job.multicropExtract(configJson: json, boxId: box.id, source: staged.path, destination: cut.path)
-        let out = folder.appendingPathComponent(box.name)
+        // Named in the chosen format; written as `encodeAs` when that's different
+        // (working copies are PNG until they're saved).
+        let out = encodeAs.map { folder.appendingPathComponent((box.name as NSString).deletingPathExtension + "." + $0.ext) }
+          ?? folder.appendingPathComponent(box.name)
         let meta = ToolImaging.metadata(
           from: source, keywords: source.keywords, derivedFrom: source.name, sources: [source.name], cropIndex: box.number)
         try ToolImaging.encode(
-          rgba: cut, width: box.width, height: box.height, space: space, format: format, flatten: source.hasAlpha,
+          rgba: cut, width: box.width, height: box.height, space: space, format: encodeAs ?? format, flatten: source.hasAlpha,
           metadata: meta, to: out)
         made.append(out)
         progress(0.25 + 0.75 * Double(i + 1) / Double(plan.boxes.count))

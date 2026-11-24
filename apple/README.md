@@ -27,6 +27,16 @@ A native photo culling and ranking app, fully on-device. It shares its look
   start screens an album to go through is found by typing its name, empty
   albums aren't listed, and ↵ starts.
 - **Tools** (iPhone/iPad): join videos with cuts, crossfades or sequential black fades; remove a middle image band with Anti-Crop. They're under Tools in the main menu; in a project, select videos and tap Join Videos, or open a photo and tap Anti-Crop. Sources come from Files, Photos or projects. Exports are local and non-destructive. See [implementation notes](../docs/media-tools-implementation.md) for format, colour and memory limits.
+- **Working copies** (Multi Crop, Glue, Anti-Crop; Folders too): Make puts
+  what's made in a tray along the bottom of the tool instead of saving it.
+  A copy can go back into any tool (crop again and again, glue several),
+  keeps its history with Step Back / Step Forward / Start Again, and is only
+  written out by Save (Photos or Files on iPhone/iPad, a folder on the Mac,
+  beside the photos in Folders) or dropped by Discard (with Undo). They're
+  kept as PNG in Application Support/Working Copies (left out of backups),
+  with only thumbnails in memory; saved copies' files are deleted, and
+  copies untouched for 7 days are cleared at launch. Make and Save (⌥↵) is
+  the old one step.
 - **Projects / Compare**: the original web-app ranking over imported copies.
   Tap one to open it; rename or delete it by swiping its row, long-pressing
   it, or from its ⋯ menu. Deleting asks first and never deletes photos: the
@@ -92,6 +102,11 @@ Folders: `→`/`P` keep · `←`/`X` reject · `↓`/`Space` next · `↑` previ
 red. Marks work in the loupe and the grid; in the grid the arrows move and
 `Return` opens the photo. Colour keys stay on the photo, so a second press can
 clear it; `→` and `←` set green and red and move on.
+
+Working copies (in the tools, and Folders' `⌥⌘V` sheet): `⌥⌘S` save ·
+`⌥⌘⌫` discard · `⌥⌘Z` bring back · `⌥⌘←`/`⌥⌘→` step back/forward ·
+`⌥⌘O` start again from the original · `⌥⌘C` Multi Crop again · `⌥⌘G` glue.
+`↵` makes working copies; `⌥↵` makes and saves in one step.
 
 Compare: `←`/`1` left · `→`/`2` right · `Space` skip · `⌫` undo · `Esc` save
 and exit.

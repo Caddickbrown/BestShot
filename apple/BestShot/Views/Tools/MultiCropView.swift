@@ -16,9 +16,14 @@ struct MultiCropView: View {
     var keywords: [String] = []
     var onMade: (([URL], String) -> Void)?
     var onClose: (() -> Void)?
+    /// Folders: working copies saved beside the photos.
+    var onSaved: (([URL], String) -> Void)?
+    /// Folders: the folder working copies are saved in (each beside its own photo when it's inside).
+    var saveRoot: URL?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var session = MultiCropSession()
+    @State private var tray = WorkingCopies.shared
     @State private var photo: PhotosPickerItem?
     @State private var choosingPhoto = false
     @State private var choosingFile = false
@@ -71,7 +76,14 @@ struct MultiCropView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if session.source != nil || session.busy { bottomBar } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                WorkingCopyTray(tool: .multiCrop, save: (saveRoot ?? beside).map(TraySave.beside) ?? .standard,
+                                take: { copies in if let first = copies.first { session.openCopy(first) } },
+                                onSaved: onSaved)
+                if session.source != nil || session.busy { bottomBar }
+            }
+        }
     }
 
     private func withPickers<V: View>(_ base: V) -> some View {
@@ -107,9 +119,14 @@ struct MultiCropView: View {
                 session.beside = beside
                 session.onMade = onMade
                 session.onClose = onClose
-                if let initial, session.source == nil {
+                if let copy = tray.take(for: .multiCrop).first {
+                    session.openCopy(copy)
+                } else if let initial, session.source == nil {
                     session.open(initial, extraKeywords: keywords, stageCopy: beside == nil)
                 }
+            }
+            .onChange(of: tray.pending) {
+                if let copy = tray.take(for: .multiCrop).first { session.openCopy(copy) }
             }
             .onAppear { ToolHolder.shared.show(.multiCrop(session)) }
             .onDisappear {
@@ -182,7 +199,7 @@ struct MultiCropView: View {
 
     private func namesLine(_ source: ToolImage) -> String {
         let n = session.included.count
-        let where_ = beside == nil ? "" : "beside the source · "
+        let where_ = session.sourceCopy != nil ? "cropping a working copy again · " : "into the working copies · "
         return n == 1 ? "\(where_)\(source.stem)-1.\(session.format.ext)" : "\(where_)\(source.stem)-1 … -\(n).\(session.format.ext)"
     }
 
@@ -264,10 +281,17 @@ struct MultiCropView: View {
                     }
                     Spacer()
                     let n = session.included.count
+                    Button(beside == nil ? "Make and Save" : "Make Beside") { session.make(save: true) }
+                        .buttonStyle(.text)
+                        .disabled(session.plan == nil)
+                        .keyboardShortcut(.return, modifiers: [.option])
+                        .help(beside == nil ? "Make the files to save or share now, without working copies (⌥↵)"
+                              : "Write the files beside the source now, without working copies (⌥↵)")
                     Button { session.make() } label: { Text(n == 0 ? "Make" : "Make \(n)") }
                         .buttonStyle(.pill)
                         .disabled(session.plan == nil)
                         .keyboardShortcut(.return, modifiers: [])
+                        .help("Make working copies to crop again, glue or save (↵)")
                 }
             }
         }

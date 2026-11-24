@@ -11,6 +11,7 @@ struct AntiCropView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var session = AntiCropSession()
+    @State private var tray = WorkingCopies.shared
     @State private var photo: PhotosPickerItem?
     @State private var choosingPhoto = false
     @State private var choosingFile = false
@@ -53,17 +54,28 @@ struct AntiCropView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if session.source != nil || session.busy {
-                ToolBottomBar(
-                    busy: session.busy, phase: session.phase,
-                    progress: session.phase.hasPrefix("Exporting") ? session.progress : nil,
-                    cancel: session.cancel, result: session.result, isVideo: false
-                ) {
-                    Button { session.export() } label: {
-                        Text("Export PNG").frame(maxWidth: .infinity)
+            VStack(spacing: 0) {
+                WorkingCopyTray(tool: .antiCrop, take: { copies in if let first = copies.first { session.openCopy(first) } })
+                if session.source != nil || session.busy {
+                    ToolBottomBar(
+                        busy: session.busy, phase: session.phase,
+                        progress: session.phase.hasPrefix("Exporting") ? session.progress : nil,
+                        cancel: session.cancel, result: session.result, isVideo: false
+                    ) {
+                        if let notice = session.notice { FormNote(notice) }
+                        HStack(spacing: Theme.Space.actions) {
+                            Button("Export and Save") { session.export(save: true) }
+                                .buttonStyle(.text)
+                                .disabled(session.geometry == nil)
+                                .help("Export the PNG to save or share now, without a working copy")
+                            Button { session.export() } label: {
+                                Text("Cut").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.pill)
+                            .disabled(session.geometry == nil)
+                            .help("Cut into a working copy to cut again, crop, glue or save")
+                        }
                     }
-                    .buttonStyle(.pill)
-                    .disabled(session.geometry == nil)
                 }
             }
         }
@@ -103,7 +115,14 @@ struct AntiCropView: View {
                 }
             }
             .task {
-                if let initial, session.source == nil { session.open(initial) }
+                if let copy = tray.take(for: .antiCrop).first {
+                    session.openCopy(copy)
+                } else if let initial, session.source == nil {
+                    session.open(initial)
+                }
+            }
+            .onChange(of: tray.pending) {
+                if let copy = tray.take(for: .antiCrop).first { session.openCopy(copy) }
             }
             .onDisappear { session.cancel() }
     }

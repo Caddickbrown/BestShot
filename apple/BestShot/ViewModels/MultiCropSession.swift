@@ -51,6 +51,13 @@ final class MultiCropSession {
   /// Whether the boxes are still exactly what Find made (Find may replace them).
   private var untouchedFind = false
 
+  /// The source when it's a working copy: its id and the steps up to the
+  /// version opened, so what's made from it carries that history on.
+  private(set) var sourceCopy: UUID?
+  private var sourceLineage: [WorkingStep] = []
+  /// The original, once kept as the first step of what's made from it.
+  private var originalStep: WorkingStep?
+
   /// The previous image's boxes, in proportion, for Use last crop. Kept until the app quits.
   static var lastCrop: (boxes: [CropBoxModel], trim: Int)?
 
@@ -284,7 +291,7 @@ final class MultiCropSession {
   func perform(_ command: MultiCropCommand) -> Bool {
     if renumbering != nil {
       switch command {
-      case .escape, .renumber, .make:
+      case .escape, .renumber, .make, .makeAndSave:
         endRenumber()
         return true
       case .next, .previous, .zoom, .toggleStrip: break
@@ -305,6 +312,7 @@ final class MultiCropSession {
     case .remove: remove()
     case .useLast: useLast()
     case .make: make()
+    case .makeAndSave: make(save: true)
     case .undo: undo()
     case .redo: redo()
     case .zoom(let z): zoom = ZoomCanvas<EmptyView>.step(zoom, z)
@@ -325,7 +333,14 @@ final class MultiCropSession {
 
   // MARK: - Opening and finding
 
-  func open(_ url: URL, origin: URL? = nil, extraKeywords: [String] = [], removeAfter: Bool = false, stageCopy: Bool = true) {
+  /// A working copy as the source: cropping it again makes its next step.
+  func openCopy(_ copy: WorkingCopy) {
+    guard let url = WorkingCopies.shared.url(copy) else { return }
+    open(url, origin: WorkingCopy.origin(copy), extraKeywords: copy.keywords, copy: copy)
+  }
+
+  func open(_ url: URL, origin: URL? = nil, extraKeywords: [String] = [], removeAfter: Bool = false, stageCopy: Bool = true,
+            copy: WorkingCopy? = nil) {
     guard !busy else { return }
     busy = true
     error = nil
@@ -342,6 +357,9 @@ final class MultiCropSession {
         }.value
         try Task.checkCancellation()
         source = image
+        sourceCopy = copy?.id
+        sourceLineage = copy?.lineage ?? []
+        originalStep = nil
         edit = Edit()
         thumbnails = [:]
         renumbering = nil
@@ -415,7 +433,11 @@ final class MultiCropSession {
 
   // MARK: - Making the files
 
-  func make() {
+  /// Make: one working copy per box, in the tray to work on again. With
+  /// `save`, the one step of before: the files themselves, to save or share
+  /// (in Folders, written beside the source).
+  func make(save: Bool = false) {
+    guard save else { return makeCopies() }
     guard !busy, let source, let workspace, plan != nil else { return }
     endRenumber()
     let snapshot = edit
@@ -461,6 +483,57 @@ final class MultiCropSession {
         let text = "Made \(urls.count) photo\(urls.count == 1 ? "" : "s") from \(source.stem)"
         notice = text
         onMade?(urls, text)
+      } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+  }
+
+  /// Make into the tray: the boxes cut at full size, kept losslessly (PNG)
+  /// until they're saved in the chosen format. The source stays open, so
+  /// there's always another crop to make.
+  private func makeCopies() {
+    guard !busy, let source, let workspace, plan != nil else { return }
+    endRenumber()
+    let snapshot = edit
+    let made = included
+    let order = effectiveOrder
+    let format = format
+    let beside = beside
+    let existing = beside.map(ToolImaging.names(in:)) ?? []
+    let keepOriginal = sourceLineage.isEmpty && originalStep == nil
+    let store = WorkingCopies.shared.directory
+    let job = MediaRenderJob()
+    self.job = job
+    busy = true
+    progress = 0
+    phase = "Making \(made.count) working cop\(made.count == 1 ? "y" : "ies")…"
+    error = nil
+    results = []
+    task = Task {
+      defer {
+        busy = false
+        self.job = nil
+      }
+      do {
+        let worker = Task.detached(priority: .userInitiated) { () throws -> ([URL], WorkingStep?) in
+          let files = try MultiCropBridge.export(
+            source: source, boxes: made, trim: snapshot.trim, order: order, format: format, encodeAs: .png, existing: existing,
+            workspace: workspace, job: job
+          ) { value in Task { @MainActor [weak self] in self?.progress = value } }
+          guard keepOriginal, let store else { return (files, nil) }
+          return (files, try WorkingCopies.keepOriginal(source.url, name: source.stem, in: store))
+        }
+        let (urls, original) = try await withTaskCancellationHandler { try await worker.value } onCancel: {
+          job.cancel()
+          worker.cancel()
+        }
+        if let original { originalStep = original }
+        Self.lastCrop = (made.map { $0.normalised(width: source.width, height: source.height) }, snapshot.trim)
+        let lineage = sourceLineage.isEmpty ? (originalStep.map { [$0] } ?? []) : sourceLineage
+        let named = urls.map { (url: $0, name: $0.deletingPathExtension().lastPathComponent) }
+        let ids = WorkingCopies.shared.add(made: named, tool: .multiCrop, lineage: lineage, format: format,
+                                           keywords: source.keywords, folder: beside, replacing: sourceCopy)
+        notice = "Made \(ids.count) working cop\(ids.count == 1 ? "y" : "ies") from \(source.stem). Crop again, or save them from the tray."
+        WorkingCopies.shared.notice = nil
       } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
   }

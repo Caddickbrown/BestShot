@@ -212,6 +212,14 @@ struct WorkingCopyTray: View {
     @ViewBuilder
     private func menu(for copy: WorkingCopy) -> some View {
         if canSend(.multiCrop) { Button("Multi Crop Again") { send([copy], to: .multiCrop) } }
+        if copy.steps[0].tool == .original, tool == .multiCrop || openTool != nil {
+            Button("Open Its Original in Multi Crop") {
+                // Through the request, so the tool showing picks it up too.
+                tray.send([copy.id], to: .multiCrop, original: true)
+                if tool != .multiCrop { openTool?(.multiCrop) }
+                tray.selection = []
+            }
+        }
         #if os(iOS)
         if canSend(.antiCrop) { Button("Anti-Crop") { send([copy], to: .antiCrop) } }
         #endif

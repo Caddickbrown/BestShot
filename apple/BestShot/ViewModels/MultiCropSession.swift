@@ -13,10 +13,18 @@ final class MultiCropSession {
     var off: Set<String> = []
     /// The output order picked with `#`; empty is reading order.
     var order: [String] = []
+    /// Sections already cut out into working copies, marked on the source
+    /// and left out of Find. Part of the edit, so ⌘Z puts a cut back.
+    var taken: [TakenSection] = []
   }
 
   var source: ToolImage?
-  var edit = Edit()
+  var edit = Edit() {
+    didSet { if oldValue.taken != edit.taken { saveProgress() } }
+  }
+  /// Who this source is, for its progress kept with the working copies:
+  /// name, size and bytes, so the same scan opened again is recognised.
+  private(set) var progressKey: String?
   var focused: String?
   var format = ToolOutputFormat.saved("multicrop") { didSet { format.save("multicrop") } }
   var results: [URL] = []
@@ -72,20 +80,26 @@ final class MultiCropSession {
     return kept + ids.filter { !kept.contains($0) }
   }
 
+  /// The number the next cut gets: after the ones already taken.
+  var nextNumber: Int { (edit.taken.map(\.number).max() ?? 0) + 1 }
+  /// The box ↵ cuts: the one selected, else the first suggestion.
+  var nextCut: CropBoxModel? { box(focused) ?? orderedIDs.first.flatMap(box) }
+
   var plan: MultiCropPlan? {
     guard let source, !included.isEmpty else { return nil }
-    return try? MultiCropBridge.plan(source: source, boxes: included, trim: edit.trim, order: effectiveOrder)
+    return try? MultiCropBridge.plan(source: source, boxes: included, trim: edit.trim, order: effectiveOrder, start: nextNumber)
   }
   var validation: String? {
     guard let source, !included.isEmpty else { return nil }
     do {
-      _ = try MultiCropBridge.plan(source: source, boxes: included, trim: edit.trim, order: effectiveOrder)
+      _ = try MultiCropBridge.plan(source: source, boxes: included, trim: edit.trim, order: effectiveOrder, start: nextNumber)
       return nil
     } catch { return error.localizedDescription }
   }
   /// Box numbers in output (reading) order.
   var numbers: [String: Int] {
-    Dictionary(uniqueKeysWithValues: (plan?.boxes ?? []).map { ($0.id, $0.number) })
+    // Numbered on from the sections already cut, as they'll be named.
+    Dictionary(uniqueKeysWithValues: (plan?.boxes ?? []).map { ($0.id, $0.number + nextNumber - 1) })
   }
   var canUseLast: Bool { Self.lastCrop != nil && source != nil }
 
@@ -108,8 +122,93 @@ final class MultiCropSession {
     results = []
     refreshThumbnails()
   }
-  func undo() { if let e = history.undo(edit) { edit = e; keepFocus(); refreshThumbnails() } }
+  func undo() {
+    guard let e = history.undo(edit) else { return }
+    let before = edit.taken
+    edit = e
+    keepFocus()
+    refreshThumbnails()
+    // A cut undone: the section is back on the source and its copy leaves the tray.
+    let undone = before.filter { t in !e.taken.contains { $0.id == t.id } }
+    guard !undone.isEmpty else { return }
+    let tray = WorkingCopies.shared
+    for t in undone {
+      if let restores = t.restores {
+        tray.revert(restores)
+        sourceCopy = restores.id
+      } else if let id = t.copy {
+        tray.finish(saved: [id])
+      }
+    }
+    // What was cut can't be redone: its copy is gone.
+    history.dropRedo()
+    focused = undone.last.flatMap { t in edit.boxes.contains { $0.id == t.box.id } ? t.box.id : nil } ?? focused
+    notice = undone.count == 1 ? "Cut \(undone[0].number) put back." : "\(undone.count) cuts put back."
+  }
   func redo() { if let e = history.redo(edit) { edit = e; keepFocus(); refreshThumbnails() } }
+
+  // MARK: - Cutting out, one section at a time
+
+  /// ↵: the selected box (or the first suggestion) cut out into a working copy.
+  func cutSelected() {
+    guard let box = nextCut else { return }
+    focused = box.id
+    cut([box.id])
+  }
+  /// ⇧↵: every remaining box at once.
+  func cutAll() { cut(nil) }
+
+  /// A cut section tapped on the source: its copy, selected in the tray.
+  func showCut(_ section: TakenSection) {
+    let tray = WorkingCopies.shared
+    if let id = section.copy, let copy = tray.copy(id) {
+      tray.selection = [id]
+      tray.expanded = true
+      notice = "Cut \(section.number) is \(copy.name), selected in the working copies."
+    } else {
+      notice = "Cut \(section.number) has been saved or discarded."
+    }
+  }
+  func takenHit(_ p: CGPoint) -> TakenSection? {
+    edit.taken.reversed().first { Self.inside(p, $0.box.quad) }
+  }
+
+  /// Start again: the cut marks cleared (the copies stay in the tray) and Find run afresh.
+  func startAgain() {
+    guard !edit.taken.isEmpty else { return }
+    change { $0.taken = [] }
+    notice = "Cut marks cleared. The working copies are still in the tray."
+    find(replacing: true)
+  }
+
+  /// Find's boxes, less any that cover a section already cut out.
+  static func untaken(_ found: [CropBoxModel], taken: [TakenSection]) -> [CropBoxModel] {
+    found.filter { b in !taken.contains { overlapping($0.box.bounds, b.bounds) } }
+  }
+  static func overlapping(_ a: CGRect, _ b: CGRect) -> Bool {
+    let i = a.intersection(b)
+    guard !i.isNull else { return false }
+    return i.width * i.height > 0.5 * min(a.width * a.height, b.width * b.height)
+  }
+  static func inside(_ p: CGPoint, _ q: [CGPoint]) -> Bool {
+    var sign: CGFloat = 0
+    for i in 0..<q.count {
+      let (a, b) = (q[i], q[(i + 1) % q.count])
+      let cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+      if cross != 0 {
+        if sign == 0 { sign = cross > 0 ? 1 : -1 } else if (cross > 0) != (sign > 0) { return false }
+      }
+    }
+    return true
+  }
+  /// "Sheet.png|2400x1800|5123456".
+  nonisolated static func progressKey(stem: String, width: Int, height: Int, bytes: Int) -> String {
+    "\(stem)|\(width)x\(height)|\(bytes)"
+  }
+  private func saveProgress() {
+    guard let progressKey else { return }
+    WorkingCopies.shared.setProgress(edit.taken, for: progressKey)
+  }
 
   // MARK: - Leaving out and renumbering
 
@@ -291,7 +390,7 @@ final class MultiCropSession {
   func perform(_ command: MultiCropCommand) -> Bool {
     if renumbering != nil {
       switch command {
-      case .escape, .renumber, .make, .makeAndSave:
+      case .escape, .renumber, .make, .cutAll, .makeAndSave:
         endRenumber()
         return true
       case .next, .previous, .zoom, .toggleStrip: break
@@ -312,6 +411,7 @@ final class MultiCropSession {
     case .remove: remove()
     case .useLast: useLast()
     case .make: make()
+    case .cutAll: cutAll()
     case .makeAndSave: make(save: true)
     case .undo: undo()
     case .redo: redo()
@@ -338,29 +438,44 @@ final class MultiCropSession {
     guard let url = WorkingCopies.shared.url(copy) else { return }
     open(url, origin: WorkingCopy.origin(copy), extraKeywords: copy.keywords, copy: copy)
   }
+  /// The original a copy was cut from, with its cut sections still marked.
+  func openOriginal(of copy: WorkingCopy) {
+    let first = copy.steps[0]
+    guard first.tool == .original, let dir = WorkingCopies.shared.directory else { return openCopy(copy) }
+    let url = dir.appendingPathComponent(first.file)
+    let origin = FileManager.default.temporaryDirectory.appendingPathComponent("\(first.name).\(url.pathExtension)")
+    open(url, origin: origin, extraKeywords: copy.keywords, original: first)
+  }
 
   func open(_ url: URL, origin: URL? = nil, extraKeywords: [String] = [], removeAfter: Bool = false, stageCopy: Bool = true,
-            copy: WorkingCopy? = nil) {
+            copy: WorkingCopy? = nil, original: WorkingStep? = nil) {
     guard !busy else { return }
     busy = true
     error = nil
     phase = "Opening image…"
     task = Task {
-      defer { busy = false }
+      // Busy until Find, which opening runs straight after, has started.
+      var finding = false
+      defer { if !finding { busy = false } }
       do {
         let workspace = try self.workspace ?? MediaWorkspace()
         self.workspace = workspace
         let image = try await Task.detached(priority: .userInitiated) {
           defer { if removeAfter { ToolPickedFile.remove(url) } }
           let readable = stageCopy ? try workspace.stage(url) : url
-          return try ToolImaging.inspect(readable, origin: origin ?? url, extraKeywords: extraKeywords)
+          let image = try ToolImaging.inspect(readable, origin: origin ?? url, extraKeywords: extraKeywords)
+          let bytes = (try? readable.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+          return (image, MultiCropSession.progressKey(stem: image.stem, width: image.width, height: image.height, bytes: bytes))
         }.value
         try Task.checkCancellation()
-        source = image
+        source = image.0
         sourceCopy = copy?.id
         sourceLineage = copy?.lineage ?? []
-        originalStep = nil
+        originalStep = original
+        progressKey = nil
         edit = Edit()
+        edit.taken = WorkingCopies.shared.progress(for: image.1)
+        progressKey = image.1
         thumbnails = [:]
         renumbering = nil
         history.clear()
@@ -368,7 +483,9 @@ final class MultiCropSession {
         focused = nil
         nextID = 1
         busy = false
+        finding = true
         find(replacing: true)
+        if !edit.taken.isEmpty { notice = "\(edit.taken.count) section\(edit.taken.count == 1 ? "" : "s") already cut from this scan." }
       } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
   }
@@ -402,7 +519,9 @@ final class MultiCropSession {
     task = Task {
       defer { busy = false }
       do {
-        let found = try await Task.detached(priority: .userInitiated) { try MultiCropBridge.find(in: source) }.value
+        let all = try await Task.detached(priority: .userInitiated) { try MultiCropBridge.find(in: source) }.value
+        // What's left of the scan: sections already cut out aren't suggested again.
+        let found = Self.untaken(all, taken: edit.taken)
         let old = edit
         if replace {
           edit.boxes = found
@@ -420,7 +539,13 @@ final class MultiCropSession {
         untouchedFind = true
         results = []
         refreshThumbnails()
-        notice = found.isEmpty ? "No photos found. Drag to draw a box, or press F to try again." : nil
+        if focused == nil || box(focused) == nil { focused = orderedIDs.first }
+        if found.isEmpty {
+          notice = !all.isEmpty ? "Everything found has been cut out. Draw a box for anything left."
+            : "No photos found. Drag to draw a box, or press F to try again."
+        } else if notice?.hasPrefix("No photos") == true || notice?.hasPrefix("Everything") == true {
+          notice = nil
+        }
       } catch { self.error = error.localizedDescription }
     }
   }
@@ -433,11 +558,11 @@ final class MultiCropSession {
 
   // MARK: - Making the files
 
-  /// Make: one working copy per box, in the tray to work on again. With
-  /// `save`, the one step of before: the files themselves, to save or share
-  /// (in Folders, written beside the source).
+  /// ↵: the selected section cut out into a working copy (`cutSelected`).
+  /// With `save`, the one step of before: every box made into files to save
+  /// or share (in Folders, written beside the source), no working copies.
   func make(save: Bool = false) {
-    guard save else { return makeCopies() }
+    guard save else { return cutSelected() }
     guard !busy, let source, let workspace, plan != nil else { return }
     endRenumber()
     let snapshot = edit
@@ -487,37 +612,48 @@ final class MultiCropSession {
     }
   }
 
-  /// Make into the tray: the boxes cut at full size, kept losslessly (PNG)
-  /// until they're saved in the chosen format. The source stays open, so
-  /// there's always another crop to make.
-  private func makeCopies() {
-    guard !busy, let source, let workspace, plan != nil else { return }
+  /// Cuts boxes out into the tray: `ids`, or every remaining box when nil.
+  /// Kept losslessly (PNG) until saved in the chosen format. Each cut is
+  /// marked on the source, numbered on from the cuts before, and one step of
+  /// Undo; the next suggestion is then selected, ready to cut.
+  private func cut(_ ids: [String]?) {
+    guard !busy, let source, let workspace else { return }
     endRenumber()
     let snapshot = edit
-    let made = included
-    let order = effectiveOrder
+    let made = ids.map { want in edit.boxes.filter { want.contains($0.id) } } ?? included
+    guard !made.isEmpty else { return }
+    let order = ids == nil ? effectiveOrder : []
+    let start = nextNumber
+    guard let planned = try? MultiCropBridge.plan(source: source, boxes: made, trim: edit.trim, order: order, start: start) else {
+      error = validation
+      return
+    }
     let format = format
     let beside = beside
     let existing = beside.map(ToolImaging.names(in:)) ?? []
     let keepOriginal = sourceLineage.isEmpty && originalStep == nil
     let store = WorkingCopies.shared.directory
+    let replacing = sourceCopy
+    let restores = replacing.flatMap { WorkingCopies.shared.copy($0) }
+    let previous = orderedIDs
     let job = MediaRenderJob()
     self.job = job
     busy = true
     progress = 0
-    phase = "Making \(made.count) working cop\(made.count == 1 ? "y" : "ies")…"
+    phase = made.count == 1 ? "Cutting out \(start)…" : "Cutting out \(made.count)…"
     error = nil
     results = []
     task = Task {
+      var finding = false
       defer {
-        busy = false
+        if !finding { busy = false }
         self.job = nil
       }
       do {
         let worker = Task.detached(priority: .userInitiated) { () throws -> ([URL], WorkingStep?) in
           let files = try MultiCropBridge.export(
-            source: source, boxes: made, trim: snapshot.trim, order: order, format: format, encodeAs: .png, existing: existing,
-            workspace: workspace, job: job
+            source: source, boxes: made, trim: snapshot.trim, order: order, start: start, format: format, encodeAs: .png,
+            existing: existing, workspace: workspace, job: job
           ) { value in Task { @MainActor [weak self] in self?.progress = value } }
           guard keepOriginal, let store else { return (files, nil) }
           return (files, try WorkingCopies.keepOriginal(source.url, name: source.stem, in: store))
@@ -530,10 +666,39 @@ final class MultiCropSession {
         Self.lastCrop = (made.map { $0.normalised(width: source.width, height: source.height) }, snapshot.trim)
         let lineage = sourceLineage.isEmpty ? (originalStep.map { [$0] } ?? []) : sourceLineage
         let named = urls.map { (url: $0, name: $0.deletingPathExtension().lastPathComponent) }
-        let ids = WorkingCopies.shared.add(made: named, tool: .multiCrop, lineage: lineage, format: format,
-                                           keywords: source.keywords, folder: beside, replacing: sourceCopy)
-        notice = "Made \(ids.count) working cop\(ids.count == 1 ? "y" : "ies") from \(source.stem). Crop again, or save them from the tray."
+        let copies = WorkingCopies.shared.add(made: named, tool: .multiCrop, lineage: lineage, format: format,
+                                              keywords: source.keywords, folder: beside, replacing: replacing)
+        // Cropping a working copy again: the first cut is its next step; the rest are new copies beside it.
+        if replacing != nil { sourceCopy = nil }
+        var sections: [TakenSection] = []
+        for (i, p) in planned.boxes.enumerated() {
+          _ = p.number
+          guard let box = made.first(where: { $0.id == p.id }) else { continue }
+          // The core numbers its plan from 1; the names start at `start`.
+          sections.append(TakenSection(box: box, number: start + i, copy: copies.indices.contains(i) ? copies[i] : nil,
+                                       restores: i == 0 && copies.first == replacing ? restores : nil))
+        }
+        let cutIDs = Set(made.map(\.id))
+        let old = edit
+        edit.boxes.removeAll { cutIDs.contains($0.id) }
+        edit.off.subtract(cutIDs)
+        edit.order.removeAll { cutIDs.contains($0) }
+        edit.taken += sections
+        history.record(old, now: edit)
+        untouchedFind = false
+        refreshThumbnails()
         WorkingCopies.shared.notice = nil
+        let names = named.map(\.name)
+        notice = names.count == 1 ? "Cut \(start) out · \(names[0]) is in the working copies." : "Cut \(names.count) out into the working copies."
+        // The next suggestion, ready to adjust and cut.
+        let after = previous.firstIndex { cutIDs.contains($0) }.map { previous[$0...].filter { !cutIDs.contains($0) } } ?? []
+        focused = after.first ?? orderedIDs.first
+        if edit.boxes.isEmpty {
+          // All suggestions cut: Find looks at what's left of the scan.
+          busy = false
+          finding = true
+          find()
+        }
       } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
   }

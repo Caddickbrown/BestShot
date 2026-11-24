@@ -38,6 +38,8 @@ enum MultiCropCommand: Equatable {
   case toggleCorners, remove, useLast, make, escape, undo, redo
   /// ⌥↵: the one step of before, made and saved, not kept as working copies.
   case makeAndSave
+  /// ⇧↵: every remaining box cut out at once (↵, `make`, cuts the selected one).
+  case cutAll
   case zoom(CanvasZoomCommand)
   /// `#`: then pick the boxes in their new order.
   case renumber
@@ -69,7 +71,7 @@ enum MultiCropKeymap {
       return modifiers.contains(.option) ? .resize(dw: x * step, dh: y * step) : .move(dx: x * step, dy: y * step)
     }
     switch key {
-    case .return: return modifiers.contains(.option) ? .makeAndSave : .make
+    case .return: return modifiers.contains(.option) ? .makeAndSave : shift ? .cutAll : .make
     case .escape: return .escape
     case .delete, .deleteForward: return .remove
     case .tab: return shift ? .previous : .next

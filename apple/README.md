@@ -106,7 +106,10 @@ clear it; `→` and `←` set green and red and move on.
 Working copies (in the tools, and Folders' `⌥⌘V` sheet): `⌥⌘S` save ·
 `⌥⌘⌫` discard · `⌥⌘Z` bring back · `⌥⌘←`/`⌥⌘→` step back/forward ·
 `⌥⌘O` start again from the original · `⌥⌘C` Multi Crop again · `⌥⌘G` glue.
-`↵` makes working copies; `⌥↵` makes and saves in one step.
+Multi Crop: `↵` cuts out the selected box into a working copy and selects
+the next suggestion · `⇧↵` cuts all remaining · `Tab` next box · `⌘Z` puts
+a cut back. Cut sections stay marked on the scan (kept with the working
+copies) and Find leaves them out. `⌥↵` makes all and saves in one step.
 
 Compare: `←`/`1` left · `→`/`2` right · `Space` skip · `⌫` undo · `Esc` save
 and exit.

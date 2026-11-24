@@ -126,6 +126,20 @@ struct CropBoxModel: Equatable, Identifiable, Sendable {
   }
 }
 
+extension CropBoxModel: Codable {}
+
+/// A section of a scan already cut out into a working copy: where it was,
+/// the number it was saved under, and its copy. Kept with the working copies,
+/// so the scan opened again shows its progress.
+struct TakenSection: Codable, Equatable, Identifiable, Sendable {
+  var id = UUID()
+  var box: CropBoxModel
+  var number: Int
+  var copy: UUID?
+  /// A working copy cropped again: the copy as it was, for Undo.
+  var restores: WorkingCopy?
+}
+
 struct MultiCropPlannedBox: Decodable, Equatable {
   let id: String
   let number: Int
@@ -142,7 +156,7 @@ struct MultiCropPlan: Decodable {
 enum MultiCropBridge {
   static func config(
     source: ToolImage, boxes: [CropBoxModel], trim: Int, order: [String] = [], stem: String = "", ext: String = "",
-    existing: [String] = []
+    existing: [String] = [], start: Int = 1
   ) throws -> String {
     let object: [String: Any] = [
       "schema_version": 1,
@@ -150,16 +164,16 @@ enum MultiCropBridge {
       "boxes": boxes.map(\.json),
       "order": order,
       "trim_px": trim,
-      "naming": ["stem": stem, "ext": ext, "existing": existing, "start": 1],
+      "naming": ["stem": stem, "ext": ext, "existing": existing, "start": max(1, start)],
     ]
     return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
   }
 
   static func plan(
     source: ToolImage, boxes: [CropBoxModel], trim: Int, order: [String] = [], stem: String = "", ext: String = "",
-    existing: [String] = []
+    existing: [String] = [], start: Int = 1
   ) throws -> MultiCropPlan {
-    let json = try config(source: source, boxes: boxes, trim: trim, order: order, stem: stem, ext: ext, existing: existing)
+    let json = try config(source: source, boxes: boxes, trim: trim, order: order, stem: stem, ext: ext, existing: existing, start: start)
     return try JSONDecoder().decode(MultiCropPlan.self, from: Data(mediaMulticropPlan(configJson: json).utf8))
   }
 
@@ -193,12 +207,12 @@ enum MultiCropBridge {
   /// Makes one new file per box into `workspace` (named as they'll be
   /// published), in output order. The source is only read.
   static func export(
-    source: ToolImage, boxes: [CropBoxModel], trim: Int, order: [String] = [], format: ToolOutputFormat,
+    source: ToolImage, boxes: [CropBoxModel], trim: Int, order: [String] = [], start: Int = 1, format: ToolOutputFormat,
     encodeAs: ToolOutputFormat? = nil, existing: [String],
     workspace: MediaWorkspace, job: MediaRenderJob, progress: @escaping @Sendable (Double) -> Void
   ) throws -> [URL] {
     let json = try config(
-      source: source, boxes: boxes, trim: trim, order: order, stem: source.stem, ext: format.ext, existing: existing)
+      source: source, boxes: boxes, trim: trim, order: order, stem: source.stem, ext: format.ext, existing: existing, start: start)
     let plan = try JSONDecoder().decode(MultiCropPlan.self, from: Data(mediaMulticropPlan(configJson: json).utf8))
     let space = ToolImaging.workingSpace([source])
     let staged = workspace.url("rgba")

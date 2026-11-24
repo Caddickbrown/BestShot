@@ -34,6 +34,8 @@ struct EditHistory<State: Equatable> {
     undoStack.append(current)
     return next
   }
+  /// Nothing to redo: what was undone can't come back (a cut whose copy has gone).
+  mutating func dropRedo() { redoStack = [] }
   mutating func clear() {
     undoStack = []
     redoStack = []

@@ -127,14 +127,22 @@ final class WorkingCopyStore {
 
   let directory: URL
   private(set) var copies: [WorkingCopy] = []
+  /// Multi Crop's progress per source: the sections already cut out.
+  var progress: [String: Progress] = [:]
   /// Files no copy uses that are kept anyway: what Undo can bring back.
   var held: Set<String> = []
   /// The manifest couldn't be read: nothing is cleared, in case it can be later.
   private(set) var damaged = false
 
+  struct Progress: Codable, Equatable {
+    var taken: [TakenSection]
+    var updated: Date
+  }
+
   private struct Manifest: Codable {
     var version = 1
     var copies: [WorkingCopy]
+    var progress: [String: Progress]?
   }
 
   init(directory: URL) throws {
@@ -223,7 +231,7 @@ final class WorkingCopyStore {
   // MARK: - Disk
 
   func persist() throws {
-    let data = try JSONEncoder().encode(Manifest(copies: copies))
+    let data = try JSONEncoder().encode(Manifest(copies: copies, progress: progress.isEmpty ? nil : progress))
     try data.write(to: url(Self.manifestName), options: .atomic)
   }
 
@@ -237,6 +245,7 @@ final class WorkingCopyStore {
         var copy = copy
         return copy.keepOnly(existing: existing) ? copy : nil
       }
+      progress = decoded.progress ?? [:]
     } catch {
       damaged = true
     }
@@ -257,6 +266,7 @@ final class WorkingCopyStore {
   func purge(olderThan age: TimeInterval = maxAge, now: Date = Date()) -> Int {
     let old = Set(copies.filter { now.timeIntervalSince($0.updated) > age }.map(\.id))
     remove(old)
+    progress = progress.filter { now.timeIntervalSince($0.value.updated) <= age }
     collectGarbage()
     return old.count
   }

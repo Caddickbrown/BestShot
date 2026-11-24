@@ -208,7 +208,7 @@ enum MonitorKeymap {
             return [hint("tab", "Next box"), hint("←→↑↓", "Move"), hint("⌥ arrows", "Resize"), hint("[ ]", "Straighten"),
                     hint("r ⇧R", "Turn"), hint("p", "Four corners"), hint("f", "Find"), hint("n", "New box"),
                     hint("space", "Leave out"), hint("#", "Renumber (then 1–9)"), hint("v", "Strip"), hint("l", "Use last crop"),
-                    hint("⌫", "Remove"), hint("⌘Z", "Undo"), hint("↵", "Make"), hint("esc", "Back")]
+                    hint("⌫", "Remove"), hint("⌘Z", "Undo"), hint("↵", "Cut out"), hint("⇧↵", "Cut all"), hint("esc", "Back")]
         case nil:
             return []
         }

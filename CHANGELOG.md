@@ -6,6 +6,19 @@ shows once on the device after an update.
 
 ## Unreleased — Working copies (24 November 2026)
 
+### Multi Crop: one print at a time
+- On a scan of several prints, pick or draw a box and press Cut Out (↵): that
+  print becomes a working copy, and on the scan it's dimmed, hatched and
+  numbered. The next suggestion is selected, ready to adjust and cut, so a
+  scan is worked through cut, cut, cut. Find never suggests a section that's
+  been cut, and looks again at what's left once the suggestions run out.
+- Cut All (⇧↵) cuts every remaining box at once. Tab picks the next box.
+- ⌘Z puts the last cut back on the scan and takes its copy out of the tray.
+  Tap a cut section to find its copy in the tray.
+- The scan keeps its progress: open it again (or "Open Its Original in Multi
+  Crop" from a copy) and the cut sections are still marked. Start Again
+  clears the marks; the copies stay in the tray.
+
 ### Multi Crop, Glue and Anti-Crop
 - Make (and Glue, and Anti-Crop's Cut) no longer stops at saving: what's made
   goes into a tray of working copies along the bottom of the tool. Nothing
@@ -22,7 +35,7 @@ shows once on the device after an update.
   apps loses nothing, and saved as JPEG (or the format chosen) only once.
   The tray says how much space they use; copies untouched for 7 days are
   cleared when BestShot starts.
-- The old one step is still there: Make and Save (⌥↵), Glue and Save (⌥↵),
+- The old one step is still there: Make All and Save (⌥↵), Glue and Save (⌥↵),
   and Export and Save in Anti-Crop. In Folders they're Make Beside and Glue
   Beside.
 - Keys on the Mac and iPad keyboards: ⌥⌘S save, ⌥⌘⌫ discard, ⌥⌘Z bring back,

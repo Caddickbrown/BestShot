@@ -341,7 +341,7 @@ final class WorkingCopyTests: XCTestCase {
     session.edit.boxes = [CropBoxModel.rect(id: "a", CGRect(x: 0, y: 0, width: 40, height: 30)),
                           CropBoxModel.rect(id: "b", CGRect(x: 40, y: 30, width: 40, height: 30))]
     session.edit.trim = 0
-    session.make()
+    session.cutAll()
     try await until { shared.copies.count == 2 }
     try await settle(session)
     XCTAssertNil(session.error)
@@ -361,13 +361,130 @@ final class WorkingCopyTests: XCTestCase {
     try await until { shared.copy(first.id)?.steps.count == 3 || session.error != nil }
     try await settle(session)
     XCTAssertNil(session.error)
-    XCTAssertEqual(session.edit.boxes.map(\.id), ["c"])
+    XCTAssertEqual(session.edit.taken.map(\.number), [1])
     let again = try XCTUnwrap(shared.copy(first.id))
     XCTAssertEqual(again.name, "Sheet-1-1")
     XCTAssertEqual(again.steps.map(\.tool), [.original, .multiCrop, .multiCrop])
     XCTAssertEqual(again.step.width, 24)
     XCTAssertEqual(shared.copies.count, 2)
     XCTAssertEqual(try Data(contentsOf: source), before, "the original is never touched")
+
+    // Undoing that cut puts the copy back as it was.
+    session.undo()
+    XCTAssertEqual(shared.copy(first.id)?.steps.count, 2)
+    XCTAssertEqual(shared.copy(first.id)?.name, "Sheet-1")
+    XCTAssertTrue(session.edit.taken.isEmpty)
+    shared.finish(saved: Set(shared.copies.map(\.id)))
+  }
+
+  // MARK: - Multi Crop, one section at a time
+
+  func testFindLeavesOutSectionsAlreadyCut() {
+    let taken = [TakenSection(box: .rect(id: "t", CGRect(x: 0, y: 0, width: 100, height: 80)), number: 1, copy: nil)]
+    let found = [
+      CropBoxModel.rect(id: "same", CGRect(x: 4, y: 2, width: 96, height: 76)),
+      CropBoxModel.rect(id: "inside", CGRect(x: 20, y: 20, width: 40, height: 30)),
+      CropBoxModel.rect(id: "next", CGRect(x: 110, y: 0, width: 100, height: 80)),
+      CropBoxModel.rect(id: "edge", CGRect(x: 90, y: 0, width: 100, height: 80)),
+    ]
+    XCTAssertEqual(MultiCropSession.untaken(found, taken: taken).map(\.id), ["next", "edge"],
+                   "a box mostly over a cut section is the same print; one just touching it isn't")
+    XCTAssertEqual(MultiCropSession.untaken(found, taken: []).count, 4)
+  }
+
+  func testTakenSectionsAreKeptWithTheWorkingCopiesAndAge() throws {
+    let dir = try folder()
+    let store = try WorkingCopyStore(directory: dir)
+    let section = TakenSection(box: .rect(id: "a", CGRect(x: 1, y: 2, width: 30, height: 40)), number: 3, copy: UUID())
+    store.progress["Scan|80x60|123"] = .init(taken: [section], updated: Date())
+    store.progress["Old|1x1|1"] = .init(taken: [section], updated: Date().addingTimeInterval(-8 * 24 * 3600))
+    try store.persist()
+    let again = try WorkingCopyStore(directory: dir)
+    XCTAssertEqual(again.progress["Scan|80x60|123"]?.taken, [section])
+    again.purge()
+    XCTAssertNil(again.progress["Old|1x1|1"], "progress untouched for 7 days goes too")
+    XCTAssertNotNil(again.progress["Scan|80x60|123"])
+  }
+
+  func testShiftReturnCutsAllRemaining() {
+    XCTAssertEqual(MultiCropKeymap.command(key: .return, characters: "\r", modifiers: .shift), .cutAll)
+    XCTAssertEqual(MultiCropKeymap.command(key: .tab, characters: "\t", modifiers: []), .next)
+    XCTAssertEqual(MultiCropKeymap.command(key: KeyEquivalent("z"), characters: "z", modifiers: .command), .undo)
+  }
+
+  func testCutOneSectionAtATimeWithUndoAndProgressKept() async throws {
+    let shared = WorkingCopies.shared
+    shared.finish(saved: Set(shared.copies.map(\.id)))
+    let source = try folder().appendingPathComponent("Prints.png")
+    try png(120, 60, to: source)
+
+    let session = MultiCropSession()
+    session.open(source)
+    try await until { session.source != nil }
+    try await settle(session)
+    session.edit.boxes = [CropBoxModel.rect(id: "a", CGRect(x: 0, y: 0, width: 40, height: 30)),
+                          CropBoxModel.rect(id: "b", CGRect(x: 40, y: 0, width: 40, height: 30)),
+                          CropBoxModel.rect(id: "c", CGRect(x: 80, y: 30, width: 40, height: 30))]
+    session.edit.trim = 0
+    session.focused = "b"
+
+    // ↵: only the selected one is cut; the next suggestion is selected.
+    XCTAssertEqual(session.perform(.make), true)
+    try await until { shared.copies.count == 1 }
+    try await settle(session)
+    XCTAssertEqual(shared.copies.map(\.name), ["Prints-1"])
+    XCTAssertEqual(session.edit.taken.map(\.number), [1])
+    XCTAssertEqual(session.edit.taken.first?.copy, shared.copies.first?.id)
+    XCTAssertEqual(Set(session.edit.boxes.map(\.id)), ["a", "c"])
+    XCTAssertEqual(session.focused, "c", "the next suggestion, ready to cut")
+    XCTAssertEqual(session.nextNumber, 2)
+
+    session.cutSelected()
+    try await until { shared.copies.count == 2 }
+    try await settle(session)
+    XCTAssertEqual(shared.copies.map(\.name), ["Prints-1", "Prints-2"], "numbered on from the cuts before")
+    XCTAssertEqual(session.edit.taken.map(\.number), [1, 2])
+
+    // Tapping a cut section finds its copy.
+    let tapped = try XCTUnwrap(session.takenHit(CGPoint(x: 60, y: 15)))
+    session.showCut(tapped)
+    XCTAssertEqual(shared.selection, [shared.copies[0].id])
+
+    // ⌘Z: the last cut goes back on the source and its copy leaves the tray.
+    session.perform(.undo)
+    XCTAssertEqual(shared.copies.map(\.name), ["Prints-1"])
+    XCTAssertEqual(session.edit.taken.map(\.number), [1])
+    XCTAssertTrue(session.edit.boxes.contains { $0.id == "c" })
+    XCTAssertFalse(session.history.canRedo, "a cut undone can't be redone: its copy has gone")
+
+    // Opened again, the scan still shows what was cut.
+    let reopened = MultiCropSession()
+    reopened.open(source)
+    try await until { reopened.source != nil }
+    try await settle(reopened)
+    XCTAssertEqual(reopened.edit.taken.map(\.number), [1])
+    XCTAssertEqual(reopened.nextNumber, 2)
+
+    // Start again clears the marks; the copies stay in the tray.
+    reopened.startAgain()
+    try await settle(reopened)
+    XCTAssertTrue(reopened.edit.taken.isEmpty)
+    XCTAssertEqual(shared.copies.count, 1)
+    let third = MultiCropSession()
+    third.open(source)
+    try await until { third.source != nil }
+    try await settle(third)
+    XCTAssertTrue(third.edit.taken.isEmpty, "cleared for good")
+
+    // ⇧↵: all remaining at once.
+    third.edit.boxes = [CropBoxModel.rect(id: "x", CGRect(x: 0, y: 0, width: 40, height: 30)),
+                        CropBoxModel.rect(id: "y", CGRect(x: 80, y: 30, width: 40, height: 30))]
+    third.edit.trim = 0
+    third.perform(.cutAll)
+    try await until { shared.copies.count == 3 }
+    try await settle(third)
+    XCTAssertEqual(third.edit.taken.map(\.number), [1, 2])
+    XCTAssertTrue(third.edit.boxes.isEmpty)
     shared.finish(saved: Set(shared.copies.map(\.id)))
   }
 

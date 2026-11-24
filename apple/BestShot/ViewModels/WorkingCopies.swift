@@ -14,6 +14,8 @@ final class WorkingCopies {
     let id = UUID()
     let tool: WorkingTool
     let copies: [UUID]
+    /// Multi Crop: open the copy's original (with its cut sections), not the copy.
+    var original = false
   }
 
   enum SaveTarget {
@@ -155,6 +157,24 @@ final class WorkingCopies {
     commit()
   }
 
+  // MARK: - Multi Crop's progress on a scan
+
+  func progress(for key: String) -> [TakenSection] { store?.progress[key]?.taken ?? [] }
+  func setProgress(_ taken: [TakenSection], for key: String) {
+    guard let store else { return }
+    store.progress[key] = taken.isEmpty ? nil : .init(taken: taken, updated: Date())
+    try? store.persist()
+  }
+  /// A copy put back as it was (a cut on it undone).
+  func revert(_ copy: WorkingCopy) {
+    guard let store else { return }
+    let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: store.directory.path)) ?? [])
+    var copy = copy
+    guard copy.keepOnly(existing: existing) else { return }
+    if store.index(of: copy.id) == nil { store.insert([copy]) } else { store.replace(copy) }
+    commit()
+  }
+
   // MARK: - Discard and its Undo
 
   /// Takes copies out of the tray. Undo brings them back; their files stay
@@ -270,10 +290,10 @@ final class WorkingCopies {
 
   // MARK: - Sending to a tool
 
-  func send(_ ids: [UUID], to tool: WorkingTool) {
+  func send(_ ids: [UUID], to tool: WorkingTool, original: Bool = false) {
     let kept = copies.filter { ids.contains($0.id) }.map(\.id)
     guard !kept.isEmpty else { return }
-    pending = Request(tool: tool, copies: kept)
+    pending = Request(tool: tool, copies: kept, original: original)
   }
   /// The copies waiting for `tool`, once: the tool takes them as it opens.
   func take(for tool: WorkingTool) -> [WorkingCopy] {

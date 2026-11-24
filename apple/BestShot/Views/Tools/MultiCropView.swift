@@ -119,15 +119,11 @@ struct MultiCropView: View {
                 session.beside = beside
                 session.onMade = onMade
                 session.onClose = onClose
-                if let copy = tray.take(for: .multiCrop).first {
-                    session.openCopy(copy)
-                } else if let initial, session.source == nil {
+                if !takePending(), let initial, session.source == nil {
                     session.open(initial, extraKeywords: keywords, stageCopy: beside == nil)
                 }
             }
-            .onChange(of: tray.pending) {
-                if let copy = tray.take(for: .multiCrop).first { session.openCopy(copy) }
-            }
+            .onChange(of: tray.pending) { takePending() }
             .onAppear { ToolHolder.shared.show(.multiCrop(session)) }
             .onDisappear {
                 session.cancel()
@@ -135,10 +131,19 @@ struct MultiCropView: View {
             }
     }
 
+    /// A copy the tray sent here: the copy itself, or the original it was cut from.
+    @discardableResult
+    private func takePending() -> Bool {
+        guard let request = tray.pending, request.tool == .multiCrop, let copy = tray.take(for: .multiCrop).first else { return false }
+        if request.original { session.openOriginal(of: copy) } else { session.openCopy(copy) }
+        return true
+    }
+
     private var status: String? {
         guard let source = session.source else { return nil }
         let n = session.edit.boxes.count
-        return "\(source.name) · \(n) photo\(n == 1 ? "" : "s") · \(session.format.title)"
+        let cut = session.edit.taken.count
+        return "\(source.name) · \(cut > 0 ? "\(cut) cut · " : "")\(n) to go · \(session.format.title)"
     }
 
     // MARK: - Nothing open
@@ -198,9 +203,9 @@ struct MultiCropView: View {
     }
 
     private func namesLine(_ source: ToolImage) -> String {
-        let n = session.included.count
-        let where_ = session.sourceCopy != nil ? "cropping a working copy again · " : "into the working copies · "
-        return n == 1 ? "\(where_)\(source.stem)-1.\(session.format.ext)" : "\(where_)\(source.stem)-1 … -\(n).\(session.format.ext)"
+        let next = session.nextNumber
+        let rest = session.included.count
+        return "↵ cuts out the selected one as \(source.stem)-\(next) · ⇧↵ cuts all \(rest) remaining · Tab picks the next"
     }
 
     private var toolRow: some View {
@@ -230,6 +235,8 @@ struct MultiCropView: View {
                     .disabled(session.focused == nil)
                 ToolIcon(label: "Use last crop", symbol: "clock.arrow.circlepath", key: "L") { session.useLast() }
                     .disabled(!session.canUseLast)
+                ToolIcon(label: "Start again: clear the cut marks", symbol: "arrow.counterclockwise") { session.startAgain() }
+                    .disabled(session.edit.taken.isEmpty)
                 ToolIcon(label: session.focused.map { session.isOff($0) } == true ? "Make this one" : "Leave this one out",
                          symbol: "eye.slash", key: "Space", active: session.focused.map { session.isOff($0) } ?? false) { session.toggleOff() }
                     .disabled(session.focused == nil)
@@ -281,17 +288,32 @@ struct MultiCropView: View {
                     }
                     Spacer()
                     let n = session.included.count
-                    Button(beside == nil ? "Make and Save" : "Make Beside") { session.make(save: true) }
-                        .buttonStyle(.text)
+                    Menu {
+                        Button("Cut All \(n) Remaining") { session.cutAll() }
+                        Button(beside == nil ? "Make All and Save (no working copies)" : "Make All Beside the Source") { session.make(save: true) }
+                    } label: {
+                        Text(n > 1 ? "Cut All \(n)" : "More").font(.note)
+                    } primaryAction: {
+                        session.cutAll()
+                    }
+                    .menuIndicator(.visible)
+                    .fixedSize()
+                    .disabled(session.plan == nil)
+                    .help("Cut every remaining box at once (⇧↵); or make and save them without working copies (⌥↵)")
+                    // The keys for the menu's actions, which a Menu can't carry itself.
+                    Button("Cut all") { session.cutAll() }
+                        .keyboardShortcut(.return, modifiers: [.shift])
                         .disabled(session.plan == nil)
+                        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                    Button("Make and save") { session.make(save: true) }
                         .keyboardShortcut(.return, modifiers: [.option])
-                        .help(beside == nil ? "Make the files to save or share now, without working copies (⌥↵)"
-                              : "Write the files beside the source now, without working copies (⌥↵)")
-                    Button { session.make() } label: { Text(n == 0 ? "Make" : "Make \(n)") }
-                        .buttonStyle(.pill)
                         .disabled(session.plan == nil)
+                        .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                    Button { session.cutSelected() } label: { Text("Cut Out \(session.nextNumber)") }
+                        .buttonStyle(.pill)
+                        .disabled(session.nextCut == nil || session.validation != nil)
                         .keyboardShortcut(.return, modifiers: [])
-                        .help("Make working copies to crop again, glue or save (↵)")
+                        .help("Cut the selected section out into a working copy (↵)")
                 }
             }
         }
@@ -313,6 +335,7 @@ struct MultiCropView: View {
             Image(decorative: source.preview, scale: 1)
                 .resizable()
                 .interpolation(.high)
+            MultiCropTakenLayer(taken: session.edit.taken, scale: scale)
             MultiCropBoxesLayer(session: session, scale: scale, drawing: drawingRect)
             if case .corner(let id, let i) = drag, let box = session.box(id) {
                 CropLoupe(image: source.preview, imageSize: CGSize(width: source.width, height: source.height),
@@ -325,13 +348,17 @@ struct MultiCropView: View {
             let p = CGPoint(x: tap.location.x / scale, y: tap.location.y / scale)
             if session.renumbering != nil {
                 if let id = hit(p)?.id { session.pick(id) }
+            } else if let box = hit(p) {
+                session.focused = box.id
+            } else if let section = session.takenHit(p) {
+                session.showCut(section)
             } else {
-                session.focused = hit(p)?.id
+                session.focused = nil
             }
             keys = true
         })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("The image, with \(session.edit.boxes.count) boxes")
+        .accessibilityLabel("The image, with \(session.edit.boxes.count) boxes and \(session.edit.taken.count) sections cut out")
         .accessibilityChildren { boxAccessibility(scale: scale) }
     }
 
@@ -545,5 +572,41 @@ struct MultiCropView: View {
                 b.angle = (degrees * 10).rounded() / 10
             }
         }
+    }
+}
+
+/// Sections already cut out: dimmed and hatched on the source, with the
+/// number they were saved under. Tap one to find its working copy.
+struct MultiCropTakenLayer: View {
+    let taken: [TakenSection]
+    let scale: CGFloat
+
+    var body: some View {
+        Canvas { context, _ in
+            for section in taken {
+                let q = section.box.quad.map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
+                var path = Path()
+                path.addLines(q)
+                path.closeSubpath()
+                context.fill(path, with: .color(Color.black.opacity(0.45)))
+                var hatch = context
+                hatch.clip(to: path)
+                let r = path.boundingRect
+                var lines = Path()
+                var x = r.minX - r.height
+                while x < r.maxX {
+                    lines.move(to: CGPoint(x: x, y: r.maxY))
+                    lines.addLine(to: CGPoint(x: x + r.height, y: r.minY))
+                    x += 10
+                }
+                hatch.stroke(lines, with: .color(Color.white.opacity(0.35)), lineWidth: 1)
+                context.stroke(path, with: .color(Color.white.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                let at = CGPoint(x: r.midX, y: r.midY)
+                let disc = CGRect(x: at.x - 13, y: at.y - 13, width: 26, height: 26)
+                context.fill(Path(ellipseIn: disc), with: .color(Color.white.opacity(0.9)))
+                context.draw(Text("\(section.number)").font(.mono(13, medium: true)).foregroundColor(.black), at: at)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

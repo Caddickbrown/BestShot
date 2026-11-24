@@ -2,16 +2,16 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Anti-Crop: cut a band out of the middle of a photo and close the gap, at the
-/// original's full size. Opened from Tools in the menu, or on a project photo
-/// from the viewer.
+/// Anti-Crop: the photo opened is the one being edited. Choose a band, Cut
+/// (↵), and the joined photo is shown, ready for the next cut. ⌘Z / ⇧⌘Z step
+/// through the cuts, Revert goes back to the original, Export (⌘S) saves it.
+/// Opened from Tools in the menu, or on a project photo from the viewer.
 struct AntiCropView: View {
     /// A photo to open straight away, when started from a project.
     var initial: URL?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var session = AntiCropSession()
-    @State private var tray = WorkingCopies.shared
     @State private var photo: PhotosPickerItem?
     @State private var choosingPhoto = false
     @State private var choosingFile = false
@@ -19,11 +19,15 @@ struct AntiCropView: View {
     @State private var after = false
     @State private var zoom: CGFloat = 1
     @State private var pinchStart: CGFloat?
+    /// Another photo asked for with cuts not exported: what to do once that's settled.
+    @State private var waiting: (() -> Void)?
+    @State private var askingAboutCuts = false
+    @State private var askingToResume = false
 
     // Built in stages so each part type-checks on its own: one long
     // modifier chain was too slow for CI's compiler.
     var body: some View {
-        withLifecycle(withPickers(screen))
+        withPrompts(withLifecycle(withPickers(screen)))
     }
 
     private var screen: some View {
@@ -43,9 +47,9 @@ struct AntiCropView: View {
             if session.source != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button("From Photos") { choosingPhoto = true }
-                        Button("From Files") { choosingFile = true }
-                        Button("From a project") { choosingProject = true }
+                        Button("From Photos") { another { choosingPhoto = true } }
+                        Button("From Files") { another { choosingFile = true } }
+                        Button("From a project") { another { choosingProject = true } }
                     } label: {
                         Label("Another Photo", systemImage: "photo.badge.plus")
                     }
@@ -54,44 +58,101 @@ struct AntiCropView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                WorkingCopyTray(tool: .antiCrop, take: { copies in if let first = copies.first { session.openCopy(first) } })
-                if session.source != nil || session.busy {
-                    ToolBottomBar(
-                        busy: session.busy, phase: session.phase,
-                        progress: session.phase.hasPrefix("Exporting") ? session.progress : nil,
-                        cancel: session.cancel, result: session.result, isVideo: false
-                    ) {
-                        if let notice = session.notice { FormNote(notice) }
-                        HStack(spacing: Theme.Space.actions) {
-                            Button("Export and Save") { session.export(save: true) }
-                                .buttonStyle(.text)
-                                .disabled(session.geometry == nil)
-                                .help("Export the PNG to save or share now, without a working copy")
-                            Button { session.export() } label: {
-                                Text("Cut").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.pill)
-                            .disabled(session.geometry == nil)
-                            .help("Cut into a working copy to cut again, crop, glue or save")
-                        }
+            if session.source != nil || session.busy { bottomBar }
+        }
+    }
+
+    private var bottomBar: some View {
+        BottomBar {
+            if session.busy {
+                HStack {
+                    Text(session.phase).font(.note).foregroundStyle(Theme.table.muted)
+                    Spacer()
+                    if !session.phase.hasPrefix("Cutting") { ProgressView().controlSize(.small) }
+                    Button("Cancel", action: session.cancel).buttonStyle(.text)
+                }
+                if session.phase.hasPrefix("Cutting") { ProgressLine(value: session.progress) }
+            } else {
+                if let notice = session.notice { FormNote(notice) }
+                HStack(spacing: 0) {
+                    ToolIcon(label: "Undo cut", symbol: "arrow.uturn.backward", key: "⌘Z") { session.undo() }
+                        .disabled(!session.canUndo)
+                        .keyboardShortcut("z", modifiers: [.command])
+                    ToolIcon(label: "Redo cut", symbol: "arrow.uturn.forward", key: "⇧⌘Z") { session.redo() }
+                        .disabled(!session.canRedo)
+                        .keyboardShortcut("z", modifiers: [.command, .shift])
+                    ToolIcon(label: "Revert to the original", symbol: "arrow.counterclockwise") { session.revert() }
+                        .disabled(!session.canRevert)
+                    if let exported = session.exported, !session.isDirty {
+                        ShareLink(item: exported) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Share")
                     }
+                    Spacer()
+                    Button("Export") { session.export() }
+                        .buttonStyle(.text)
+                        .disabled(session.cuts == 0 && !session.replaceOriginal)
+                        .keyboardShortcut("s", modifiers: [.command])
+                        .help(session.replaceOriginal ? "Replace the original with this photo (⌘S)" : "Save this photo to Photos as a new photo (⌘S)")
+                    Button("Cut") { session.cut() }
+                        .buttonStyle(.pill)
+                        .disabled(session.geometry == nil)
+                        .keyboardShortcut(.return, modifiers: [])
+                        .help("Take the band out and join the rest (↵)")
                 }
             }
         }
     }
 
+    /// Another photo: straight away, or once the cuts not yet exported are settled.
+    private func another(_ then: @escaping () -> Void) {
+        if session.source != nil && session.isDirty && session.cuts > 0 {
+            waiting = then
+            askingAboutCuts = true
+        } else {
+            then()
+        }
+    }
+
+    private func withPrompts<V: View>(_ base: V) -> some View {
+        base
+            .confirmationDialog("Export the cuts first?", isPresented: $askingAboutCuts, titleVisibility: .visible) {
+                Button("Export") {
+                    let then = waiting
+                    waiting = nil
+                    session.export { then?() }
+                }
+                Button("Discard Cuts", role: .destructive) {
+                    let then = waiting
+                    waiting = nil
+                    session.startFresh()
+                    then?()
+                }
+                Button("Cancel", role: .cancel) { waiting = nil }
+            } message: {
+                Text("\(session.cuts) cut\(session.cuts == 1 ? "" : "s") on \(session.name) haven't been exported.")
+            }
+            .alert("Carry on where you left off?", isPresented: $askingToResume) {
+                Button("Carry On") { session.resume() }
+                Button("Start Fresh", role: .destructive) { session.startFresh() }
+            } message: {
+                if let draft = session.waitingDraft {
+                    Text("\(draft.name) has \(draft.position) cut\(draft.position == 1 ? "" : "s") that weren't exported.")
+                }
+            }
+    }
+
     private func withPickers<V: View>(_ base: V) -> some View {
         base
-            .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
+            .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images, photoLibrary: .shared())
             .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.image]) { result in
                 switch result {
-                case .success(let url): session.open(url)
+                case .success(let url): session.open(url, fileURL: url)
                 case .failure(let error): session.error = error.localizedDescription
                 }
             }
             .sheet(isPresented: $choosingProject) {
-                ToolProjectPicker(kind: .image) { urls in if let url = urls.first { session.open(url) } }
+                ToolProjectPicker(kind: .image) { urls in if let url = urls.first { session.open(url, fileURL: url) } }
             }
             .onChange(of: photo) { _, item in
                 if let item {
@@ -103,7 +164,6 @@ struct AntiCropView: View {
 
     private func withLifecycle<V: View>(_ base: V) -> some View {
         base
-            .onChange(of: session.edit) { old, _ in session.record(old) }
             .onChange(of: session.source?.url) {
                 zoom = 1
                 after = false
@@ -111,24 +171,21 @@ struct AntiCropView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background && session.busy {
                     session.cancel()
-                    session.error = "Stopped when BestShot went into the background. Keep it open while exporting."
+                    session.error = "Stopped when BestShot went into the background. Keep it open while cutting or exporting."
                 }
             }
             .task {
-                if let copy = tray.take(for: .antiCrop).first {
-                    session.openCopy(copy)
+                if session.source == nil, session.waitingDraft != nil {
+                    askingToResume = true
                 } else if let initial, session.source == nil {
                     session.open(initial)
                 }
-            }
-            .onChange(of: tray.pending) {
-                if let copy = tray.take(for: .antiCrop).first { session.openCopy(copy) }
             }
             .onDisappear { session.cancel() }
     }
 
     private var status: String? {
-        session.source.map { "\($0.width) × \($0.height) px" }
+        session.source.map { "\($0.width) × \($0.height) px\(session.cuts > 0 ? " · \(session.cuts) cut\(session.cuts == 1 ? "" : "s")\(session.isDirty ? ", not exported" : "")" : "")" }
     }
 
     // MARK: - Nothing open
@@ -137,8 +194,8 @@ struct AntiCropView: View {
         EmptyState(title: "Choose a Photo",
                    message: "Cut a band out of the middle of a photo and close the gap, at full size. The original stays as it is.") {
             if !session.busy {
-                ToolSourceButtons(files: { choosingFile = true }, project: { choosingProject = true }) {
-                    Button("Choose from Photos") { choosingPhoto = true }
+                ToolSourceButtons(files: { another { choosingFile = true } }, project: { another { choosingProject = true } }) {
+                    Button("Choose from Photos") { another { choosingPhoto = true } }
                         .buttonStyle(.pill)
                 }
             }
@@ -174,17 +231,19 @@ struct AntiCropView: View {
                                value: $session.edit.remove_start_px)
                     PixelField(label: "Up to", value: $session.edit.remove_end_px)
                     HStack(spacing: Theme.Space.actions) {
-                        Button("Undo") { session.undo() }.disabled(!session.canUndo)
-                        Button("Reset") { session.reset() }
+                        Button("Reset band") { session.reset() }
                         Spacer()
                     }
                     .buttonStyle(.text)
+                    Toggle("Replace original on Export", isOn: $session.replaceOriginal)
+                        .font(.row)
+                        .disabled(!session.canReplaceOriginal)
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         if let validation = session.validation {
                             ToolError(text: validation)
                         } else if let geometry = session.geometry {
-                            FormNote("Comes out at \(geometry.width) × \(geometry.height) px, as a PNG.")
+                            FormNote("After this cut: \(geometry.width) × \(geometry.height) px. Export saves a PNG\(session.canReplaceOriginal ? "" : " as a new photo").")
                         }
                         if let error = session.error { ToolError(text: error) }
                     }
@@ -203,8 +262,7 @@ struct AntiCropView: View {
     private func canvas(_ source: AntiCropBridge.Source) -> some View {
         GeometryReader { box in
             ScrollView([.horizontal, .vertical], showsIndicators: zoom > 1) {
-                AntiCropCanvas(source: source, edit: $session.edit, after: after,
-                               onAdjust: session.beginAdjusting, onAdjusted: session.endAdjusting)
+                AntiCropCanvas(source: source, edit: $session.edit, after: after)
                     .frame(width: box.size.width * zoom, height: box.size.height * zoom)
                     .disabled(session.busy)
             }

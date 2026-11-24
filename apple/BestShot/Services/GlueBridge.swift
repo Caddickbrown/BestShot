@@ -159,7 +159,6 @@ enum GlueBridge {
   /// writes the new file into `workspace` under `name`. Sources are only read.
   static func export(
     config: GlueConfiguration, images: [ToolImage], format: ToolOutputFormat, name: String,
-    encodeAs: ToolOutputFormat? = nil,
     workspace: MediaWorkspace, job: MediaRenderJob, progress: @escaping @Sendable (Double) -> Void
   ) throws -> URL {
     let plan = try config.plan()
@@ -182,8 +181,7 @@ enum GlueBridge {
     try Task.checkCancellation()
     let folder = workspace.directory.appendingPathComponent("made-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let out = encodeAs.map { folder.appendingPathComponent((name as NSString).deletingPathExtension + "." + $0.ext) }
-      ?? folder.appendingPathComponent(name)
+    let out = folder.appendingPathComponent(name)
     // The union of keywords, in first-seen order.
     var keywords: [String] = []
     for image in images { for k in image.keywords where !keywords.contains(k) { keywords.append(k) } }
@@ -191,7 +189,7 @@ enum GlueBridge {
       from: images[0], keywords: keywords, derivedFrom: images[0].name, sources: images.map(\.name))
     do {
       try ToolImaging.encode(
-        rgba: composed, width: plan.width, height: plan.height, space: space, format: encodeAs ?? format,
+        rgba: composed, width: plan.width, height: plan.height, space: space, format: format,
         flatten: false, metadata: meta, to: out)
     } catch {
       try? FileManager.default.removeItem(at: folder)

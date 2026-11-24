@@ -16,14 +16,11 @@ struct MultiCropView: View {
     var keywords: [String] = []
     var onMade: (([URL], String) -> Void)?
     var onClose: (() -> Void)?
-    /// Folders: working copies saved beside the photos.
+    /// Folders: pieces exported beside the scan.
     var onSaved: (([URL], String) -> Void)?
-    /// Folders: the folder working copies are saved in (each beside its own photo when it's inside).
-    var saveRoot: URL?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var session = MultiCropSession()
-    @State private var tray = WorkingCopies.shared
     @State private var photo: PhotosPickerItem?
     @State private var choosingPhoto = false
     @State private var choosingFile = false
@@ -78,9 +75,7 @@ struct MultiCropView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                WorkingCopyTray(tool: .multiCrop, save: (saveRoot ?? beside).map(TraySave.beside) ?? .standard,
-                                take: { copies in if let first = copies.first { session.openCopy(first) } },
-                                onSaved: onSaved)
+                MultiCropPieces(beside: beside, onExported: onSaved)
                 if session.source != nil || session.busy { bottomBar }
             }
         }
@@ -119,24 +114,15 @@ struct MultiCropView: View {
                 session.beside = beside
                 session.onMade = onMade
                 session.onClose = onClose
-                if !takePending(), let initial, session.source == nil {
+                if let initial, session.source == nil {
                     session.open(initial, extraKeywords: keywords, stageCopy: beside == nil)
                 }
             }
-            .onChange(of: tray.pending) { takePending() }
             .onAppear { ToolHolder.shared.show(.multiCrop(session)) }
             .onDisappear {
                 session.cancel()
                 ToolHolder.shared.hide(session)
             }
-    }
-
-    /// A copy the tray sent here: the copy itself, or the original it was cut from.
-    @discardableResult
-    private func takePending() -> Bool {
-        guard let request = tray.pending, request.tool == .multiCrop, let copy = tray.take(for: .multiCrop).first else { return false }
-        if request.original { session.openOriginal(of: copy) } else { session.openCopy(copy) }
-        return true
     }
 
     private var status: String? {
@@ -290,7 +276,7 @@ struct MultiCropView: View {
                     let n = session.included.count
                     Menu {
                         Button("Cut All \(n) Remaining") { session.cutAll() }
-                        Button(beside == nil ? "Make All and Save (no working copies)" : "Make All Beside the Source") { session.make(save: true) }
+                        Button(beside == nil ? "Make All and Save Now" : "Make All Beside the Source") { session.make(save: true) }
                     } label: {
                         Text(n > 1 ? "Cut All \(n)" : "More").font(.note)
                     } primaryAction: {
@@ -299,7 +285,7 @@ struct MultiCropView: View {
                     .menuIndicator(.visible)
                     .fixedSize()
                     .disabled(session.plan == nil)
-                    .help("Cut every remaining box at once (⇧↵); or make and save them without working copies (⌥↵)")
+                    .help("Cut every remaining box at once (⇧↵); or make them all and save straight away (⌥↵)")
                     // The keys for the menu's actions, which a Menu can't carry itself.
                     Button("Cut all") { session.cutAll() }
                         .keyboardShortcut(.return, modifiers: [.shift])
@@ -313,7 +299,7 @@ struct MultiCropView: View {
                         .buttonStyle(.pill)
                         .disabled(session.nextCut == nil || session.validation != nil)
                         .keyboardShortcut(.return, modifiers: [])
-                        .help("Cut the selected section out into a working copy (↵)")
+                        .help("Cut the selected section out; it joins the pieces to export (↵)")
                 }
             }
         }
@@ -576,7 +562,7 @@ struct MultiCropView: View {
 }
 
 /// Sections already cut out: dimmed and hatched on the source, with the
-/// number they were saved under. Tap one to find its working copy.
+/// number they were saved under. Tap one to find its piece.
 struct MultiCropTakenLayer: View {
     let taken: [TakenSection]
     let scale: CGFloat

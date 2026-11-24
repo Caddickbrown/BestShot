@@ -46,95 +46,32 @@ struct FolderSelectionBar: View {
     }
 }
 
-/// The editor over the folder. Make and Glue put working copies in the tray;
-/// Save writes them beside the photos. The tray can send a copy on to the
-/// other tool here, so one sheet goes from Multi Crop to Glue and back.
+/// The editor over the folder, writing beside the photos.
 struct FolderToolSheet: View {
     let session: FolderCullSession
     let request: FolderCullSession.ToolRequest
     @Environment(\.dismiss) private var dismiss
-    /// The tool showing: the one asked for, until the tray sends a copy to another.
-    @State private var kind: FolderCullSession.ToolRequest.Kind?
-    /// Once switched, the tool starts from the tray, not the photos first chosen.
-    @State private var switched = false
-
-    private var showing: FolderCullSession.ToolRequest.Kind { kind ?? request.kind }
-    private var root: URL { request.root ?? request.folder }
 
     var body: some View {
         Group {
-            switch showing {
+            switch request.kind {
             case .multiCrop:
-                MultiCropView(initial: switched ? nil : request.urls.first, beside: request.folder,
-                              keywords: switched ? [] : request.keywords.first ?? [],
-                              onMade: made, onClose: { dismiss() }, onSaved: saved, saveRoot: root)
+                MultiCropView(initial: request.urls.first, beside: request.folder, keywords: request.keywords.first ?? [],
+                              onMade: made, onClose: { dismiss() },
+                              // Pieces exported beside the scan: scanned in, with Undo; the sheet stays for the next cut.
+                              onSaved: { urls, text in session.madeFiles(urls, text) })
             case .glue:
-                GlueView(initial: switched ? [] : request.urls, beside: request.folder, keywords: switched ? [] : request.keywords,
-                         onMade: made, onClose: { dismiss() }, onSaved: saved, saveRoot: root)
-            case .tray:
-                FolderTraySheet(root: root, onSaved: saved, close: { dismiss() })
+                GlueView(initial: request.urls, beside: request.folder, keywords: request.keywords,
+                         onMade: made, onClose: { dismiss() })
             }
         }
-        .id(showing)
-        .environment(\.openTool, OpenToolAction { tool in
-            switch tool {
-            case .multiCrop: switchTo(.multiCrop)
-            case .glue: switchTo(.glue)
-            case .antiCrop, .original: break
-            }
-        })
         .frame(minWidth: 960, idealWidth: 1200, minHeight: 680, idealHeight: 860)
     }
 
-    private func switchTo(_ new: FolderCullSession.ToolRequest.Kind) {
-        switched = true
-        kind = new
-    }
-
-    /// The one step of before (Make Beside, Glue Beside): written beside the photos.
     private func made(_ urls: [URL], _ text: String) {
-        session.madeFiles(urls, text, showFirst: showing == .glue)
+        session.madeFiles(urls, text, showFirst: request.kind == .glue)
         // Glue closes and the new photo shows; Multi Crop's source stays current.
         dismiss()
-    }
-
-    /// Working copies saved beside the photos: scanned in, with Undo; the sheet stays.
-    private func saved(_ urls: [URL], _ text: String) {
-        session.madeFiles(urls, text)
-    }
-}
-
-/// ⌥⌘V in Folders: the working copies on their own, to save beside the
-/// photos, discard, or send to Multi Crop or Glue.
-struct FolderTraySheet: View {
-    let root: URL
-    let onSaved: ([URL], String) -> Void
-    let close: () -> Void
-    @State private var tray = WorkingCopies.shared
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScreenHeader(eyebrow: "Folders", title: "Working Copies", status: tray.isEmpty ? nil : tray.summary)
-            if tray.isEmpty && !tray.canUndoDiscard {
-                EmptyState("No Working Copies",
-                           message: "Multi Crop (⌥⌘C) and Glue (⌥⌘G) put what they make here, to work on again before anything is saved.")
-                    .frame(maxHeight: .infinity)
-            } else {
-                Spacer()
-                FormNote("Select copies to send them to Multi Crop (⌥⌘C) or Glue (⌥⌘G). Save (⌥⌘S) writes them beside the photos; Discard (⌥⌘⌫) has Undo (⌥⌘Z).")
-                    .padding(.horizontal, Theme.Space.screen)
-                Spacer()
-            }
-            WorkingCopyTray(tool: nil, save: .beside(root), onSaved: onSaved)
-            BottomBar {
-                HStack {
-                    Spacer()
-                    Button("Done", action: close).buttonStyle(.pill).keyboardShortcut(.cancelAction)
-                }
-            }
-        }
-        .tableSurfaceList()
-        .onAppear { tray.expanded = true }
     }
 }
 #endif

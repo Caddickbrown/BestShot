@@ -27,16 +27,14 @@ A native photo culling and ranking app, fully on-device. It shares its look
   start screens an album to go through is found by typing its name, empty
   albums aren't listed, and ↵ starts.
 - **Tools** (iPhone/iPad): join videos with cuts, crossfades or sequential black fades; remove a middle image band with Anti-Crop. They're under Tools in the main menu; in a project, select videos and tap Join Videos, or open a photo and tap Anti-Crop. Sources come from Files, Photos or projects. Exports are local and non-destructive. See [implementation notes](../docs/media-tools-implementation.md) for format, colour and memory limits.
-- **Working copies** (Multi Crop, Glue, Anti-Crop; Folders too): Make puts
-  what's made in a tray along the bottom of the tool instead of saving it.
-  A copy can go back into any tool (crop again and again, glue several),
-  keeps its history with Step Back / Step Forward / Start Again, and is only
-  written out by Save (Photos or Files on iPhone/iPad, a folder on the Mac,
-  beside the photos in Folders) or dropped by Discard (with Undo). They're
-  kept as PNG in Application Support/Working Copies (left out of backups),
-  with only thumbnails in memory; saved copies' files are deleted, and
-  copies untouched for 7 days are cleared at launch. Make and Save (⌥↵) is
-  the old one step.
+- **Cutting in place**: Anti-Crop edits the photo opened: Cut (↵) takes the
+  band out and shows the joined photo, ready for the next cut; ⌘Z / ⇧⌘Z step
+  through the cuts, Revert goes back to the original, Export (⌘S) saves it as
+  a new photo (Replace original is off unless chosen). Each cut is kept in
+  Application Support/Anti-Crop Draft so an app switch or crash loses
+  nothing. Multi Crop cuts a scan one print at a time into "Pieces to
+  export" (kept in Application Support/Working Copies until exported), with
+  the cut sections marked on the scan and left out of Find.
 - **Projects / Compare**: the original web-app ranking over imported copies.
   Tap one to open it; rename or delete it by swiping its row, long-pressing
   it, or from its ⋯ menu. Deleting asks first and never deletes photos: the
@@ -103,13 +101,12 @@ red. Marks work in the loupe and the grid; in the grid the arrows move and
 `Return` opens the photo. Colour keys stay on the photo, so a second press can
 clear it; `→` and `←` set green and red and move on.
 
-Working copies (in the tools, and Folders' `⌥⌘V` sheet): `⌥⌘S` save ·
-`⌥⌘⌫` discard · `⌥⌘Z` bring back · `⌥⌘←`/`⌥⌘→` step back/forward ·
-`⌥⌘O` start again from the original · `⌥⌘C` Multi Crop again · `⌥⌘G` glue.
-Multi Crop: `↵` cuts out the selected box into a working copy and selects
-the next suggestion · `⇧↵` cuts all remaining · `Tab` next box · `⌘Z` puts
-a cut back. Cut sections stay marked on the scan (kept with the working
-copies) and Find leaves them out. `⌥↵` makes all and saves in one step.
+Multi Crop: `↵` cuts out the selected box and selects the next suggestion ·
+`⇧↵` cuts all remaining · `Tab` next box · `⌘Z` puts a cut back · `⌘S`
+exports the pieces. Cut sections stay marked on the scan and Find leaves
+them out. `⌥↵` makes all and saves in one step.
+
+Anti-Crop: `↵` cut · `⌘Z` / `⇧⌘Z` undo and redo a cut · `⌘S` export.
 
 Compare: `←`/`1` left · `→`/`2` right · `Space` skip · `⌫` undo · `Esc` save
 and exit.

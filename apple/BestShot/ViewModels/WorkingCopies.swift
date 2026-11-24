@@ -2,21 +2,12 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-/// The tray of working copies every photo tool shares: what Make and Glue
-/// put there, what can go into another tool, and what Save sends to Photos
-/// or a folder. One tray for the app, on disk in `WorkingCopyStore`.
+/// Multi Crop's pieces waiting to be exported, and each scan's progress.
+/// Kept on disk in `WorkingCopyStore` only so a crash or app switch loses
+/// nothing; the screen calls them "Pieces to export".
 @MainActor @Observable
 final class WorkingCopies {
   static let shared = WorkingCopies(store: WorkingCopies.makeStore())
-
-  /// A copy (or several) sent to a tool: the tool picks it up when it opens.
-  struct Request: Equatable {
-    let id = UUID()
-    let tool: WorkingTool
-    let copies: [UUID]
-    /// Multi Crop: open the copy's original (with its cut sections), not the copy.
-    var original = false
-  }
 
   enum SaveTarget {
     /// iPhone and iPad.
@@ -32,11 +23,6 @@ final class WorkingCopies {
   private(set) var bytes: Int64 = 0
   var notice: String?
   private(set) var saving = false
-  /// The tray strip open or folded down to its one line. Remembered.
-  var expanded = UserDefaults.standard.object(forKey: "tools.tray.expanded") as? Bool ?? true {
-    didSet { UserDefaults.standard.set(expanded, forKey: "tools.tray.expanded") }
-  }
-  var pending: Request?
   /// Discards Undo can bring back, newest last.
   private(set) var discards: [[WorkingCopyStore.Removed]] = []
   static let undoLimit = 20
@@ -48,7 +34,7 @@ final class WorkingCopies {
     self.store = store
     if let store {
       let cleared = store.purge()
-      if cleared > 0 { notice = "Cleared \(cleared) working cop\(cleared == 1 ? "y" : "ies") older than 7 days." }
+      if cleared > 0 { notice = "Cleared \(cleared) unexported piece\(cleared == 1 ? "" : "s") older than 7 days." }
       try? store.persist()
     }
     refresh()
@@ -76,12 +62,9 @@ final class WorkingCopies {
   /// The one copy selected, for its history.
   var single: WorkingCopy? { selection.count == 1 ? copies.first { selection.contains($0.id) } : nil }
   var canUndoDiscard: Bool { !discards.isEmpty }
-  /// "4 working copies · 23 MB on this iPhone".
-  var summary: String {
-    let n = copies.count
-    let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    return "\(n) working cop\(n == 1 ? "y" : "ies") · \(size)"
-  }
+  /// "Pieces to export (3)".
+  var summary: String { "Pieces to export (\(copies.count))" }
+  var sizeText: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
 
   func toggle(_ id: UUID) {
     if selection.remove(id) == nil { selection.insert(id) }
@@ -97,7 +80,7 @@ final class WorkingCopies {
   func add(made files: [(url: URL, name: String)], tool: WorkingTool, lineage: [WorkingStep], format: ToolOutputFormat,
            keywords: [String], folder: URL?, replacing: UUID? = nil) -> [UUID] {
     guard let store else {
-      notice = "Working copies can't be kept on this device."
+      notice = "Pieces can't be kept on this device."
       return []
     }
     var steps: [WorkingStep] = []
@@ -106,7 +89,7 @@ final class WorkingCopies {
         let stored = try WorkingCopyStore.importFile(made.url, into: store.directory, move: true)
         steps.append(WorkingStep(file: stored.file, tool: tool, name: made.name, width: stored.width, height: stored.height, made: Date()))
       } catch {
-        notice = "Couldn't keep a working copy: \(error.localizedDescription)"
+        notice = "Couldn't keep a piece: \(error.localizedDescription)"
       }
     }
     guard !steps.isEmpty else { return [] }
@@ -186,7 +169,7 @@ final class WorkingCopies {
     discards.append(removed)
     if discards.count > Self.undoLimit { discards.removeFirst() }
     selection.subtract(ids)
-    notice = "Discarded \(removed.count) working cop\(removed.count == 1 ? "y" : "ies")."
+    notice = "Removed \(removed.count) piece\(removed.count == 1 ? "" : "s")."
     commit()
   }
   func undoDiscard() {
@@ -248,8 +231,8 @@ final class WorkingCopies {
       case .folder(let url): return url.lastPathComponent
       }
     }()
-    notice = problem.map { done.isEmpty ? $0 : "Saved \(done.count) of \(jobs.count). \($0)" }
-      ?? "Saved \(done.count) to \(place)."
+    notice = problem.map { done.isEmpty ? $0 : "Exported \(done.count) of \(jobs.count). \($0)" }
+      ?? "Exported \(done.count) to \(place)."
     return published
   }
 
@@ -265,7 +248,7 @@ final class WorkingCopies {
   /// Files ready to hand over (Save to Files on iPhone and iPad), in a folder
   /// of their own the caller removes. `finish` then takes the copies out.
   func prepare(_ ids: [UUID]) async throws -> (folder: URL, files: [URL]) {
-    guard let store else { throw MediaToolError.message("Working copies can't be kept on this device.") }
+    guard let store else { throw MediaToolError.message("Pieces can't be kept on this device.") }
     let jobs = copies.filter { ids.contains($0.id) }.map { (url: store.url($0.step.file), name: $0.name, format: $0.format) }
     let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("BestShot-save-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: outbox, withIntermediateDirectories: true)
@@ -286,20 +269,6 @@ final class WorkingCopies {
     store.remove(ids)
     selection.subtract(ids)
     commit()
-  }
-
-  // MARK: - Sending to a tool
-
-  func send(_ ids: [UUID], to tool: WorkingTool, original: Bool = false) {
-    let kept = copies.filter { ids.contains($0.id) }.map(\.id)
-    guard !kept.isEmpty else { return }
-    pending = Request(tool: tool, copies: kept, original: original)
-  }
-  /// The copies waiting for `tool`, once: the tool takes them as it opens.
-  func take(for tool: WorkingTool) -> [WorkingCopy] {
-    guard let pending, pending.tool == tool else { return [] }
-    self.pending = nil
-    return pending.copies.compactMap(copy)
   }
 
   // MARK: - Keeping it all in step
@@ -336,23 +305,5 @@ extension WorkingCopy {
   /// "IMG_1-2" is "IMG_1-2-1". Only the name is used; the file is read from the store.
   static func origin(_ copy: WorkingCopy) -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent("\(copy.name).png")
-  }
-}
-
-/// Opens a tool from the tray (another tool than the one showing). Set by the
-/// screens that can switch tools: the main menu, and Folders' sheet.
-struct OpenToolAction {
-  let run: (WorkingTool) -> Void
-  func callAsFunction(_ tool: WorkingTool) { run(tool) }
-}
-
-private struct OpenToolKey: EnvironmentKey {
-  static let defaultValue: OpenToolAction? = nil
-}
-
-extension EnvironmentValues {
-  var openTool: OpenToolAction? {
-    get { self[OpenToolKey.self] }
-    set { self[OpenToolKey.self] = newValue }
   }
 }

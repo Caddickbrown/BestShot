@@ -12,14 +12,9 @@ struct GlueView: View {
     var keywords: [[String]] = []
     var onMade: (([URL], String) -> Void)?
     var onClose: (() -> Void)?
-    /// Folders: working copies saved beside the photos.
-    var onSaved: (([URL], String) -> Void)?
-    /// Folders: the folder working copies are saved in (each beside its own photo when it's inside).
-    var saveRoot: URL?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var session = GlueSession()
-    @State private var tray = WorkingCopies.shared
     @State private var photos: [PhotosPickerItem] = []
     @State private var choosingPhoto = false
     @State private var choosingFile = false
@@ -49,13 +44,7 @@ struct GlueView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                WorkingCopyTray(tool: .glue, save: (saveRoot ?? beside).map(TraySave.beside) ?? .standard,
-                                take: { copies in session.addCopies(copies) }, onSaved: onSaved)
-                if !session.images.isEmpty || session.busy { bottomBar }
-            }
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !session.images.isEmpty || session.busy { bottomBar } }
     }
 
     private func withPickers<V: View>(_ base: V) -> some View {
@@ -91,16 +80,9 @@ struct GlueView: View {
                 session.beside = beside
                 session.onMade = onMade
                 session.onClose = onClose
-                let copies = tray.take(for: .glue)
-                if !copies.isEmpty {
-                    session.addCopies(copies)
-                } else if !initial.isEmpty, session.images.isEmpty {
+                if !initial.isEmpty, session.images.isEmpty {
                     session.add(initial, keywords: keywords, stageCopy: beside == nil)
                 }
-            }
-            .onChange(of: tray.pending) {
-                let copies = tray.take(for: .glue)
-                if !copies.isEmpty { session.addCopies(copies) }
             }
             .onAppear { ToolHolder.shared.show(.glue(session)) }
             .onDisappear {
@@ -426,17 +408,10 @@ struct GlueView: View {
                     ToolIcon(label: "Redo", symbol: "arrow.uturn.forward", key: "⇧⌘Z") { session.redo() }.disabled(!session.history.canRedo)
                     if let onClose { ToolIcon(label: "Close", symbol: "xmark", key: "Esc", action: onClose) }
                     Spacer()
-                    Button(beside == nil ? "Glue and Save" : "Glue Beside") { session.glue(save: true) }
-                        .buttonStyle(.text)
-                        .disabled(session.plan == nil)
-                        .keyboardShortcut(.return, modifiers: [.option])
-                        .help(beside == nil ? "Glue the file to save or share now, without a working copy (⌥↵)"
-                              : "Write the file beside the photos now, without a working copy (⌥↵)")
                     Button("Glue") { session.glue() }
                         .buttonStyle(.pill)
                         .disabled(session.plan == nil)
                         .keyboardShortcut(.return, modifiers: [])
-                        .help("Glue into a working copy to crop, glue again or save (↵)")
                 }
             }
         }

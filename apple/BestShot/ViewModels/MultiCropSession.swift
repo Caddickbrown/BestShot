@@ -163,8 +163,7 @@ final class MultiCropSession {
     let tray = WorkingCopies.shared
     if let id = section.copy, let copy = tray.copy(id) {
       tray.selection = [id]
-      tray.expanded = true
-      notice = "Cut \(section.number) is \(copy.name), selected in the working copies."
+      notice = "Cut \(section.number) is \(copy.name), selected in the pieces to export."
     } else {
       notice = "Cut \(section.number) has been saved or discarded."
     }
@@ -177,7 +176,7 @@ final class MultiCropSession {
   func startAgain() {
     guard !edit.taken.isEmpty else { return }
     change { $0.taken = [] }
-    notice = "Cut marks cleared. The working copies are still in the tray."
+    notice = "Cut marks cleared. The pieces are still waiting to be exported."
     find(replacing: true)
   }
 
@@ -689,7 +688,7 @@ final class MultiCropSession {
         refreshThumbnails()
         WorkingCopies.shared.notice = nil
         let names = named.map(\.name)
-        notice = names.count == 1 ? "Cut \(start) out · \(names[0]) is in the working copies." : "Cut \(names.count) out into the working copies."
+        notice = names.count == 1 ? "Cut \(start) out · \(names[0]) is ready to export." : "Cut \(names.count) out, ready to export."
         // The next suggestion, ready to adjust and cut.
         let after = previous.firstIndex { cutIDs.contains($0) }.map { previous[$0...].filter { !cutIDs.contains($0) } } ?? []
         focused = after.first ?? orderedIDs.first

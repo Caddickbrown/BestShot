@@ -6,7 +6,6 @@ import AVKit
 /// and Clear out. Keys match BestShot for Linux; see `FolderKeymap`.
 struct FolderCullView: View {
     @Bindable var session: FolderCullSession
-    @State private var tray = WorkingCopies.shared
     let onClose: () -> Void
     @FocusState private var focused: Bool
     private let labels = LabelStore.shared
@@ -173,23 +172,12 @@ struct FolderCullView: View {
         .font(.mono(12))
     }
 
-    private var trayLabel: String {
-        tray.isEmpty ? "Working copies" : "Working copies · \(tray.copies.count)"
-    }
-
     private var toolButtons: some View {
         let glue: String = session.selection.isEmpty ? "Glue" : "Glue \(session.selection.count)"
         return HStack(spacing: 0) {
             FolderToolButton(label: "Multi Crop", symbol: "crop", key: "⌥⌘C", palette: palette) { session.openMultiCrop() }
             FolderToolButton(label: glue, symbol: "rectangle.split.2x1.fill",
                              key: "⌥⌘G", palette: palette) { session.openGlue() }
-            FolderToolButton(label: trayLabel, symbol: "square.stack.3d.up",
-                             key: "⌥⌘V", palette: palette) { session.openWorkingCopies() }
-                .overlay(alignment: .topTrailing) {
-                    if !tray.isEmpty {
-                        Text("\(tray.copies.count)").font(.mono(10, medium: true)).foregroundStyle(palette.accent).padding(4)
-                    }
-                }
         }
     }
 

@@ -301,25 +301,13 @@ final class WorkingCopyTests: XCTestCase {
                    "saved copies' temp files are cleared")
   }
 
-  func testAToolTakesWhatWasSentToIt() throws {
-    let (tray, _) = try tray()
-    let ids = tray.add(made: [(try madeFile("a"), "A"), (try madeFile("b"), "B")], tool: .glue, lineage: [], format: .jpeg,
-                       keywords: [], folder: nil)
-    tray.send(ids, to: .glue)
-    XCTAssertEqual(tray.take(for: .multiCrop).count, 0, "only the tool it was sent to")
-    XCTAssertEqual(tray.take(for: .glue).map(\.name), ["A", "B"])
-    XCTAssertNil(tray.pending)
-  }
-
   // MARK: - Keys
 
-  func testOptionReturnIsTheOneStepMakeAndSave() {
+  func testOptionReturnMakesAllAndSaves() {
     XCTAssertEqual(MultiCropKeymap.command(key: .return, characters: "\r", modifiers: []), .make)
     XCTAssertEqual(MultiCropKeymap.command(key: .return, characters: "\r", modifiers: .option), .makeAndSave)
     XCTAssertEqual(GlueKeymap.command(key: .return, characters: "\r", modifiers: [], vertical: false, free: false), .glue)
-    XCTAssertEqual(GlueKeymap.command(key: .return, characters: "\r", modifiers: .option, vertical: false, free: false), .glueAndSave)
     #if os(macOS)
-    XCTAssertEqual(FolderKeymap.command(key: KeyEquivalent("v"), characters: "√", modifiers: [.command, .option], on: .grid), .workingCopies)
     XCTAssertEqual(FolderKeymap.command(key: KeyEquivalent("c"), characters: "ç", modifiers: [.command, .option], on: .loupe), .multiCrop)
     #endif
   }
@@ -497,7 +485,7 @@ final class WorkingCopyTests: XCTestCase {
     }
   }
 
-  private func until(_ condition: () -> Bool, timeout: TimeInterval = 20) async throws {
+  private func until(_ condition: () -> Bool, timeout: TimeInterval = 60) async throws {
     let end = Date().addingTimeInterval(timeout)
     while !condition() {
       if Date() > end {

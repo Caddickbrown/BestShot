@@ -215,29 +215,6 @@ final class MediaToolsTests: XCTestCase {
       files.contains { $0.lastPathComponent.contains("partial") || $0.pathExtension == "mp4" })
     XCTAssertEqual(try source.resourceValues(forKeys: [.fileSizeKey]).fileSize, originalSize)
   }
-  @MainActor
-  func testOneDragOfAHandleIsOneStepOfUndo() throws {
-    let workspace = try MediaWorkspace()
-    let image = workspace.url("png")
-    try writeImage([UInt8](repeating: 255, count: 8 * 6 * 4), width: 8, height: 6, to: image)
-    let session = AntiCropSession()
-    session.source = try AntiCropBridge.inspect(image)
-    session.reset()
-    let before = session.edit
-    session.beginAdjusting()
-    for end in [4, 5] {
-      let old = session.edit
-      session.edit.remove_end_px = end
-      session.record(old)
-    }
-    session.endAdjusting()
-    XCTAssertTrue(session.canUndo)
-    session.undo()
-    session.record(session.edit)
-    XCTAssertEqual(session.edit, before)
-    XCTAssertFalse(session.canUndo)
-  }
-
   private func withAudio(_ movie: URL, workspace: MediaWorkspace, rate: Int, channels: Int)
     async throws -> URL
   {

@@ -15,8 +15,6 @@ enum FolderCommand: Equatable {
     case open, trashRed, escape
     /// The photo tools: Multi Crop on the current photo, Glue on the selection.
     case multiCrop, glue, selectAll
-    /// ⌥⌘V: the working copies.
-    case workingCopies
 }
 
 /// Where the key was pressed. A new mode is a new case here and in `command`.
@@ -33,7 +31,6 @@ enum FolderKeymap {
             // ⌥ changes the character on a Mac keyboard: ⌥C is ç, ⌥G is ©.
             if text == "c" || text == "ç" || key == KeyEquivalent("c") { return .multiCrop }
             if text == "g" || text == "©" || key == KeyEquivalent("g") { return .glue }
-            if text == "v" || text == "√" || key == KeyEquivalent("v") { return .workingCopies }
             return nil
         }
         if modifiers.contains(.command) {

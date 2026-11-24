@@ -193,7 +193,6 @@ final class FolderCullSession {
             else if zoomed { zoomed = false } else if mode != .loupe { mode = .loupe } else { showDone = false }
         case .multiCrop: openMultiCrop()
         case .glue: openGlue()
-        case .workingCopies: openWorkingCopies()
         case .selectAll:
             selection = Set(visible.filter { items[$0].kind == .image })
             selectionAnchor = index
@@ -207,15 +206,12 @@ final class FolderCullSession {
     private var selectionAnchor: Int?
 
     struct ToolRequest: Identifiable {
-        /// `tray`: the working copies on their own (⌥⌘V).
-        enum Kind { case glue, multiCrop, tray }
+        enum Kind { case glue, multiCrop }
         let id = UUID()
         let kind: Kind
         let urls: [URL]
         let keywords: [[String]]
-        /// Where working copies are saved: the folder open in Folders.
-        var root: URL? = nil
-        var folder: URL { urls.first?.deletingLastPathComponent() ?? root ?? FileManager.default.temporaryDirectory }
+        var folder: URL { urls[0].deletingLastPathComponent() }
     }
     var toolRequest: ToolRequest?
     /// The last files a tool made here, for the notice and its Undo.
@@ -243,11 +239,7 @@ final class FolderCullSession {
             warning = "Multi Crop is for photos."
             return
         }
-        toolRequest = ToolRequest(kind: .multiCrop, urls: [url(for: item)], keywords: [rows[item.rel]?.keywords ?? []], root: root)
-    }
-    /// ⌥⌘V: the working copies the tools have made, to save beside the photos or work on.
-    func openWorkingCopies() {
-        toolRequest = ToolRequest(kind: .tray, urls: [], keywords: [], root: root)
+        toolRequest = ToolRequest(kind: .multiCrop, urls: [url(for: item)], keywords: [rows[item.rel]?.keywords ?? []])
     }
     func openGlue() {
         var picks = selectedInOrder
@@ -258,7 +250,7 @@ final class FolderCullSession {
         }
         let chosen = Array(picks.prefix(10))
         toolRequest = ToolRequest(kind: .glue, urls: chosen.map { url(for: items[$0]) },
-                                  keywords: chosen.map { rows[items[$0].rel]?.keywords ?? [] }, root: root)
+                                  keywords: chosen.map { rows[items[$0].rel]?.keywords ?? [] })
     }
 
     /// A tool wrote files beside the photos: pick them up, and keep the notice for Undo.

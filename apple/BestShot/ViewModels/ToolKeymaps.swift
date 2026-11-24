@@ -109,8 +109,6 @@ enum GlueCommand: Equatable {
   case before(Bool?)
   case turn(Int)
   case remove, lineUp, glue, escape, undo, redo
-  /// ⌥↵: glued and saved in one step, not kept as a working copy.
-  case glueAndSave
   case zoom(CanvasZoomCommand)
 }
 
@@ -135,7 +133,7 @@ enum GlueKeymap {
       return along != 0 ? .seam(Double(along * step)) : .offset(across * step)
     }
     switch key {
-    case .return: return modifiers.contains(.option) ? .glueAndSave : .glue
+    case .return: return .glue
     case .escape: return .escape
     case .delete, .deleteForward: return .remove
     case .tab: return shift ? .previous : .next

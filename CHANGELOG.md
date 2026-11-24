@@ -4,43 +4,37 @@ What's changed in BestShot, newest first, in plain English. The same text goes
 in the GitHub release and the App Store's "What's New", and the newest entry
 shows once on the device after an update.
 
-## Unreleased — Working copies (24 November 2026)
+## Unreleased — Cut in place (24 November 2026)
+
+### Anti-Crop
+- The photo you open is the one you're editing. Choose the band to take out
+  and press Cut (↵): the band goes, the rest is joined, and the new photo is
+  shown straight away, ready for the next cut. Cut as many times as you like.
+- Undo and Redo (⌘Z, ⇧⌘Z) step through the cuts; Revert goes back to the
+  original.
+- Export (⌘S) saves the photo as it is now to Photos as a new photo. The
+  original is only changed if you turn on "Replace original on Export" (for
+  a Photos photo that's an edit Photos can revert).
+- Cuts not yet exported survive switching apps or a crash: open Anti-Crop
+  again to carry on where you left off, or start fresh. Opening another
+  photo with cuts not exported asks first: Export, Discard or Cancel.
 
 ### Multi Crop: one print at a time
 - On a scan of several prints, pick or draw a box and press Cut Out (↵): that
-  print becomes a working copy, and on the scan it's dimmed, hatched and
-  numbered. The next suggestion is selected, ready to adjust and cut, so a
-  scan is worked through cut, cut, cut. Find never suggests a section that's
-  been cut, and looks again at what's left once the suggestions run out.
+  print joins the "Pieces to export" strip, and on the scan it's dimmed,
+  hatched and numbered. The next suggestion is selected, ready to adjust and
+  cut. Find never suggests a section that's been cut, and looks again at
+  what's left once the suggestions run out.
 - Cut All (⇧↵) cuts every remaining box at once. Tab picks the next box.
-- ⌘Z puts the last cut back on the scan and takes its copy out of the tray.
-  Tap a cut section to find its copy in the tray.
-- The scan keeps its progress: open it again (or "Open Its Original in Multi
-  Crop" from a copy) and the cut sections are still marked. Start Again
-  clears the marks; the copies stay in the tray.
-
-### Multi Crop, Glue and Anti-Crop
-- Make (and Glue, and Anti-Crop's Cut) no longer stops at saving: what's made
-  goes into a tray of working copies along the bottom of the tool. Nothing
-  goes to Photos or a folder until you press Save.
-- Any working copy can go straight back into a tool: Multi Crop it again (and
-  again), glue several together, or Anti-Crop one. Each copy keeps its
-  history, original → crop → crop: step back, step forward, or start again
-  from the original.
-- Save one, the selected ones or all of them, to Photos (or Files) on iPhone
-  and iPad, to a folder on the Mac, or beside the photos in Folders, in the
-  order they're in (Renumber's order for Multi Crop). Discard one or all, with
-  Undo. The originals are never touched.
-- Working copies are kept losslessly on the device, so a crash or switching
-  apps loses nothing, and saved as JPEG (or the format chosen) only once.
-  The tray says how much space they use; copies untouched for 7 days are
-  cleared when BestShot starts.
-- The old one step is still there: Make All and Save (⌥↵), Glue and Save (⌥↵),
-  and Export and Save in Anti-Crop. In Folders they're Make Beside and Glue
-  Beside.
-- Keys on the Mac and iPad keyboards: ⌥⌘S save, ⌥⌘⌫ discard, ⌥⌘Z bring back,
-  ⌥⌘← and ⌥⌘→ step back and forward, ⌥⌘O start again, ⌥⌘C Multi Crop again,
-  ⌥⌘G glue. In Folders, ⌥⌘V shows the working copies.
+- ⌘Z puts the last cut back on the scan and takes its piece out of the strip.
+  Tap a cut section to find its piece.
+- Export All or Export the selected pieces (⌘S) to Photos (or Files), a
+  folder on the Mac, or beside the scan in Folders, in the order they were
+  cut; Remove drops one, with Bring Back. Pieces not yet exported are kept on
+  the device until then; ones left for 7 days are cleared at launch.
+- The scan keeps its progress: open it again and the cut sections are still
+  marked. Start Again clears the marks.
+- Make All and Save (⌥↵) is still there for the old one step.
 
 ## Unreleased — Multi Crop and Glue extras (20 November 2026)
 

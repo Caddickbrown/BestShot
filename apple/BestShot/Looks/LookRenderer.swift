@@ -214,6 +214,8 @@ final class LookRenderer: @unchecked Sendable {
             return try dither(l, image, extent: extent, unit: unit)
         case "pixel-sort":
             return try pixelSort(l, image, extent: extent)
+        case "two-ink":
+            return twoInk(l, image, extent: extent, unit: unit, time: time, animate: animate)
         case "halftone":
             let cell = max(2, n("cell") * unit)
             let shape: Float = ["dot": 0, "line": 1, "square": 2][l.text("shape")] ?? 0
@@ -333,6 +335,23 @@ final class LookRenderer: @unchecked Sendable {
             .cropped(to: extent)
     }
 
+    private func twoInk(_ l: LookLayer, _ input: CIImage, extent: CGRect, unit: CGFloat, time: Double, animate: Bool) -> CIImage {
+        let cell = max(1, (CGFloat(l.number("pixel")) * unit).rounded())
+        let w = max(1, Int(extent.width / cell)), h = max(1, Int(extent.height / cell))
+        let sx = CGFloat(w) / extent.width, sy = CGFloat(h) / extent.height
+        let small = input.clampedToExtent()
+            .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: sy, kCIInputAspectRatioKey: sx / sy])
+            .cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
+        let b = bitmap(small, width: w, height: h)
+        let mask = LookMaskStore.load(l.text("mask"), width: w, height: h)
+        let frames = LookAnimation.timing([l]).frames
+        let frame = animate ? Int((time * Double(frames)).rounded(.down)) % max(frames, 1) : 0
+        let (ink, spot) = LookTwoInk.cells(b, layer: l, mask: mask, t: time, animate: animate, frame: frame)
+        let out = LookTwoInk.compose(ink: ink, spot: spot, cellsW: w, cellsH: h, width: Int(extent.width), height: Int(extent.height),
+                                     misregistration: l.number("misregistration") * Double(unit))
+        return image(out)
+    }
+
     private func pixelSort(_ l: LookLayer, _ input: CIImage, extent: CGRect) throws -> CIImage {
         var b = bitmap(input, width: Int(extent.width), height: Int(extent.height))
         LookPixelSort.apply(&b, lower: l.number("lower"), upper: l.number("upper"),
@@ -345,6 +364,16 @@ final class LookRenderer: @unchecked Sendable {
 enum LookAnimation {
     static let frames = 12
     static let fps = 12
+
+    /// The loop of a stack: a moving layer with its own fps and seconds (Two Ink) decides, else 12 at 12 fps.
+    static func timing(_ layers: [LookLayer], spec: LookSpec = .shared) -> (frames: Int, fps: Int) {
+        for l in layers.reversed() where l.enabled {
+            guard let e = spec.effect(l.effect), e.motion_param != nil, e.moves(l) else { continue }
+            let fps = Int(l.number("fps").rounded())
+            return (max(2, min(36, fps * Int(l.number("seconds").rounded()))), max(1, fps))
+        }
+        return (frames, fps)
+    }
     /// Long side of animated exports.
     static let maxSide = 1080
 }

@@ -10,9 +10,9 @@ final class LooksTests: XCTestCase {
 
     // MARK: Spec
 
-    func testSpecHasTheTenEffectsWithSaneDefaults() {
+    func testSpecHasTheElevenEffectsWithSaneDefaults() {
         XCTAssertEqual(spec.effects.map(\.id), ["dither", "halftone", "risograph", "photocopy", "etching",
-                                                "dot-matrix", "ascii", "crt", "glitch", "pixel-sort"])
+                                                "dot-matrix", "ascii", "two-ink", "crt", "glitch", "pixel-sort"])
         for e in spec.effects {
             XCTAssertFalse(e.params.isEmpty, e.id)
             for p in e.params {
@@ -235,7 +235,7 @@ final class LooksTests: XCTestCase {
 
     func testOnlyScreeningEffectsHaveLevels() {
         let withLevels = Set(spec.effects.filter(\.hasLevels).map(\.id))
-        XCTAssertEqual(withLevels, ["dither", "halftone", "risograph", "photocopy", "etching", "dot-matrix", "ascii"])
+        XCTAssertEqual(withLevels, ["dither", "halftone", "risograph", "photocopy", "etching", "dot-matrix", "ascii", "two-ink"])
         for e in spec.effects {
             let ids = Set(e.params.map(\.id))
             XCTAssertEqual(LookLevels.ids.isSubset(of: ids), e.hasLevels, e.id)
@@ -301,6 +301,136 @@ final class LooksTests: XCTestCase {
             ctx.fill(CGRect(x: x, y: 0, width: 1, height: h))
         }
         return try XCTUnwrap(ctx.makeImage())
+    }
+
+    // MARK: Two Ink
+
+    func testSpotAreaFromToneAndColour() {
+        func tone(_ l: Double, _ mode: String, _ t: Double) -> Double {
+            LookTwoInk.spotWeight(l, l, l, tone: mode, threshold: t, colour: false, hue: 0, tolerance: 30)
+        }
+        XCTAssertEqual(tone(0.1, "dark", 30), 1); XCTAssertEqual(tone(0.2, "dark", 30), 1); XCTAssertEqual(tone(0.5, "dark", 30), 0)
+        XCTAssertEqual(tone(0.9, "light", 70), 1); XCTAssertEqual(tone(0.5, "light", 70), 0)
+        XCTAssertEqual(tone(0.1, "none", 30), 0)
+        func colour(_ r: Double, _ g: Double, _ b: Double, tol: Double = 30) -> Double {
+            LookTwoInk.spotWeight(r, g, b, tone: "none", threshold: 30, colour: true, hue: 0, tolerance: tol)
+        }
+        XCTAssertEqual(colour(0.9, 0.1, 0.1), 1, "red within the tolerance")
+        XCTAssertEqual(colour(0.1, 0.8, 0.1), 0, "green isn't")
+        XCTAssertEqual(colour(0.5, 0.5, 0.5), 0, "grey has no hue")
+        let orange = colour(0.9, 0.5, 0.1, tol: 28)
+        XCTAssertTrue(orange > 0 && orange < 1, "orange fades at the edge: \(orange)")
+    }
+
+    func testPaintAddsAndRemovesFromTheAutomaticArea() {
+        XCTAssertEqual(LookTwoInk.combine(0, add: 1, remove: 0), 1)
+        XCTAssertEqual(LookTwoInk.combine(1, add: 0, remove: 0.25), 0.75)
+        XCTAssertEqual(LookTwoInk.combine(1, add: 0, remove: 1), 0, "the eraser of the automatic area")
+        XCTAssertEqual(LookTwoInk.combine(0.3, add: 0.9, remove: 0), 0.9)
+        var m = LooksMask(width: 40, height: 30)
+        m.checkpoint()
+        m.dab(x: 10, y: 10, radius: 4, soft: 0, tool: .add)
+        XCTAssertEqual(m.add[10 * 40 + 10], 255)
+        m.checkpoint()
+        m.dab(x: 10, y: 10, radius: 4, soft: 0, tool: .remove)
+        XCTAssertEqual(m.add[10 * 40 + 10], 0); XCTAssertEqual(m.remove[10 * 40 + 10], 255)
+        m.undo()
+        XCTAssertEqual(m.add[10 * 40 + 10], 255, "undo")
+        var f = LooksMask(width: 40, height: 30)
+        f.fill([CGPoint(x: 10, y: 5), CGPoint(x: 30, y: 5), CGPoint(x: 30, y: 25), CGPoint(x: 10, y: 25)], feather: 4, tool: .add)
+        XCTAssertGreaterThan(f.add[15 * 40 + 20], 240, "inside a feathered rectangle")
+        XCTAssertTrue(f.add[15 * 40 + 10] > 40 && f.add[15 * 40 + 10] < 220, "soft at its edge")
+        let back = LooksMask.from(png: f.png()!, width: 40, height: 30)
+        XCTAssertEqual(back?.add, f.add, "the PNG round trip")
+        XCTAssertEqual(LookSpec.shared.effect("two-ink")?.params.first { $0.id == "mask" }?.fitted(.text("../x")), .text(""))
+    }
+
+    private func colours(_ image: CGImage) -> Set<[UInt8]> {
+        var set = Set<[UInt8]>()
+        for y in stride(from: 0, to: image.height, by: 3) { for x in stride(from: 0, to: image.width, by: 3) { set.insert(pixel(image, x, y)) } }
+        return set
+    }
+
+    private func twoInk(_ params: [String: LookValue]) throws -> LookLayer {
+        var l = try XCTUnwrap(spec.effect("two-ink")).layer()
+        for (k, v) in params { l.params[k] = v }
+        return l
+    }
+
+    func testTwoInkDrawsOnlyBlackRedAndPaper() throws {
+        try XCTSkipUnless(LookKernels.available)
+        let small = try resized(LooksDemo.testPhoto(), 240, 180)
+        for alg in ["ordered", "floyd-steinberg", "atkinson"] {
+            let out = try LookRenderer.shared.render(small, layers: [try twoInk(["algorithm": .text(alg), "spot_tone": .text("dark"), "spot_threshold": .number(40)])])
+            let c = colours(out)
+            XCTAssertTrue(c.isSubset(of: [[0, 0, 0, 255], [255, 0, 0, 255], [255, 255, 255, 255]]), "\(alg): \(c)")
+            XCTAssertTrue(c.contains([255, 0, 0, 255]) && c.contains([0, 0, 0, 255]), "\(alg): both inks print")
+            let keyed = try XCTUnwrap(LookTwoInk.keyImage(out))
+            XCTAssertTrue(colours(keyed).isSubset(of: [[0, 0, 0, 0], [0, 0, 0, 255], [255, 0, 0, 255]]), "key colours: \(colours(keyed))")
+        }
+        let png = try LookExport.keysPNG(try LookRenderer.shared.render(small, layers: [try twoInk(["spot_tone": .text("dark")])]))
+        XCTAssertTrue(LookExport.pngHasText(png, "quire-keys"))
+        XCTAssertFalse(LookExport.pngIsInk(png))
+        XCTAssertEqual(LookExport.fileName(stem: "Beach", look: "Black and red", kind: .png, inkOnly: false, keys: true), "Beach-black-and-red.keys.png")
+        // misregistration moves the spot layer
+        let a = try LookRenderer.shared.render(small, layers: [try twoInk(["spot_tone": .text("dark"), "spot_threshold": .number(60), "misregistration": .number(0)])])
+        let b = try LookRenderer.shared.render(small, layers: [try twoInk(["spot_tone": .text("dark"), "spot_threshold": .number(60), "misregistration": .number(3)])])
+        let rowsA = (0..<45).flatMap { y in (0..<80).map { pixel(a, $0 * 3, y * 4) } }
+        let rowsB = (0..<45).flatMap { y in (0..<80).map { pixel(b, $0 * 3, y * 4) } }
+        XCTAssertNotEqual(rowsA, rowsB, "misregistration moves the spot layer")
+    }
+
+    func testPaintedMaskPrintsRedWhereItWasPainted() throws {
+        try XCTSkipUnless(LookKernels.available)
+        let small = try resized(LooksDemo.testPhoto(), 240, 180)
+        var m = LooksMask(width: 60, height: 45)
+        m.fill([CGPoint(x: 0, y: 0), CGPoint(x: 30, y: 0), CGPoint(x: 30, y: 45), CGPoint(x: 0, y: 45)], feather: 0, tool: .add)
+        let id = try LookMaskStore.save(m)
+        XCTAssertFalse(id.isEmpty)
+        XCTAssertNotNil(LookMaskStore.load(id, width: 10, height: 10))
+        let out = try LookRenderer.shared.render(small, layers: [try twoInk(["mask": .text(id), "spot_fill": .text("solid")])])
+        var leftRed = 0, rightRed = 0
+        for y in stride(from: 0, to: 180, by: 4) {
+            for x in stride(from: 0, to: 100, by: 4) where pixel(out, x, y) == [255, 0, 0, 255] { leftRed += 1 }
+            for x in stride(from: 140, to: 240, by: 4) where pixel(out, x, y) == [255, 0, 0, 255] { rightRed += 1 }
+        }
+        XCTAssertGreaterThan(leftRed, 200, "the painted half is red")
+        XCTAssertEqual(rightRed, 0, "the other half has none")
+        XCTAssertEqual(try LookMaskStore.save(LooksMask(width: 4, height: 4)), "", "no paint, no mask")
+    }
+
+    func testTwoInkMotionLoopAndKeyGIF() throws {
+        try XCTSkipUnless(LookKernels.available)
+        let small = try resized(LooksDemo.testPhoto(), 160, 120)
+        XCTAssertFalse(spec.effect("two-ink")!.moves(try twoInk([:])), "still by default")
+        for motion in ["flicker", "embers", "snow", "shimmer"] {
+            let l = try twoInk(["spot_tone": .text("dark"), "spot_threshold": .number(45), "motion": .text(motion), "fps": .number(8), "seconds": .number(2)])
+            XCTAssertTrue(spec.effect("two-ink")!.moves(l))
+            let timing = LookAnimation.timing([l])
+            XCTAssertEqual(timing.frames, 16); XCTAssertEqual(timing.fps, 8)
+            let frames = try (0..<timing.frames).map { i in
+                try LookRenderer.shared.render(small, layers: [l], time: Double(i) / Double(timing.frames), animate: true)
+            }
+            let distinct = Set(frames.compactMap { $0.dataProvider?.data as Data? })
+            XCTAssertGreaterThanOrEqual(distinct.count, 4, "\(motion): the frames move")
+            let gif = LookKeyGIF.make(frames.compactMap(LookTwoInk.keyImage), delay: 1.0 / 8)
+            let src = try XCTUnwrap(CGImageSourceCreateWithData(gif as CFData, nil))
+            XCTAssertEqual(CGImageSourceGetCount(src), 16, "\(motion): every frame")
+            XCTAssertEqual(Array(gif[13..<25]), [255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0], "palette: clear, black, red (and black padding)")
+            XCTAssertTrue(LookExport.gifIsInk(gif) == false && String(decoding: gif, as: UTF8.self).contains("quire-keys=1"))
+            for i in [0, 7, 15] {
+                let frame = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, i, nil))
+                XCTAssertEqual(frame.width, 160); XCTAssertEqual(frame.height, 120)
+                XCTAssertTrue(colours(frame).isSubset(of: [[0, 0, 0, 0], [0, 0, 0, 255], [255, 0, 0, 255]]), "\(motion) frame \(i): \(colours(frame))")
+            }
+            if motion == "flicker" {
+                // the GIF decodes back to the same key pixels
+                let first = try XCTUnwrap(LookTwoInk.keyImage(frames[0]))
+                let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
+                for k in 0..<30 { XCTAssertEqual(pixel(first, (k * 13) % 160, (k * 7) % 120), pixel(decoded, (k * 13) % 160, (k * 7) % 120)) }
+                XCTAssertLessThan(gif.count, 200_000, "small")
+            }
+        }
     }
 
     // MARK: Files

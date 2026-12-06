@@ -34,14 +34,14 @@ enum LookExport {
     }
 
     /// "Beach-zine.png", or "Beach-zine.ink.png" for ink only.
-    static func fileName(stem: String, look: String, kind: Kind, inkOnly: Bool) -> String {
+    static func fileName(stem: String, look: String, kind: Kind, inkOnly: Bool, keys: Bool = false) -> String {
         let clean: (String) -> String = { s in
             let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_ "))
             let kept = String(s.unicodeScalars.filter { allowed.contains($0) })
             return kept.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-")
         }
         let base = [clean(stem), clean(look.lowercased())].filter { !$0.isEmpty }.joined(separator: "-")
-        return "\(base.isEmpty ? "Look" : base)\(inkOnly ? ".ink" : "").\(kind.rawValue)"
+        return "\(base.isEmpty ? "Look" : base)\(keys ? ".keys" : inkOnly ? ".ink" : "").\(kind.rawValue)"
     }
 
     // MARK: PNG
@@ -55,10 +55,18 @@ enum LookExport {
     }
 
     static let inkKeyword = "quire-ink"
+    /// Two Ink's key colours (black ink, red spot), which Quire maps to its ink and accent.
+    static let keysKeyword = "quire-keys"
 
-    /// Adds a tEXt chunk `quire-ink` = `1` before IEND.
-    static func markPNG(_ png: Data) -> Data {
-        var body = Data(inkKeyword.utf8)
+    /// A key-colour PNG: paper transparent, only #000000 and #FF0000, marked quire-keys=1.
+    static func keysPNG(_ image: CGImage) throws -> Data {
+        guard let keyed = LookTwoInk.keyImage(image) else { throw LookRenderError.unreadable }
+        return markPNG(try png(keyed, inkOnly: false), keyword: keysKeyword)
+    }
+
+    /// Adds a tEXt chunk `quire-ink` (or another keyword) = `1` before IEND.
+    static func markPNG(_ png: Data, keyword: String = inkKeyword) -> Data {
+        var body = Data(keyword.utf8)
         body.append(0)
         body.append(contentsOf: Array("1".utf8))
         var chunk = Data()
@@ -77,7 +85,9 @@ enum LookExport {
     }
 
     /// True when a PNG carries the marker.
-    static func pngIsInk(_ png: Data) -> Bool {
+    static func pngIsInk(_ png: Data) -> Bool { pngHasText(png, inkKeyword) }
+
+    static func pngHasText(_ png: Data, _ keyword: String) -> Bool {
         var i = 8
         let bytes = [UInt8](png)
         while i + 8 <= bytes.count {
@@ -85,7 +95,7 @@ enum LookExport {
             let type = String(bytes: bytes[(i + 4)..<(i + 8)], encoding: .ascii)
             if type == "tEXt", i + 8 + len <= bytes.count {
                 let text = Array(bytes[(i + 8)..<(i + 8 + len)])
-                if let zero = text.firstIndex(of: 0), String(bytes: text[..<zero], encoding: .isoLatin1) == inkKeyword { return true }
+                if let zero = text.firstIndex(of: 0), String(bytes: text[..<zero], encoding: .isoLatin1) == keyword { return true }
             }
             i += 12 + len
         }

@@ -24,6 +24,7 @@ struct LooksView: View {
     @State private var naming = false
     @State private var presetName = ""
     @State private var deleting: String?
+    @State private var painting: Int?
     @FocusState private var keys: Bool
 
     var body: some View {
@@ -146,6 +147,9 @@ struct LooksView: View {
     private var panel: some View {
         ScrollViewReader { proxy in
             form
+                .onChange(of: session.paintTarget) { _, target in
+                    if let target { painting = target; session.paintTarget = nil }
+                }
                 .onChange(of: session.scrollTarget) { _, target in
                     guard let target else { return }
                     withAnimation { proxy.scrollTo(target, anchor: .top) }
@@ -233,7 +237,7 @@ struct LooksView: View {
     private var addMenu: some View {
         Menu {
             ForEach(Array(session.effects.enumerated()), id: \.element.id) { n, e in
-                Button("\(e.title)  \(n == 9 ? 0 : n + 1)") { session.add(e.id) }
+                Button(n < 10 ? "\(e.title)  \(n == 9 ? 0 : n + 1)" : e.title) { session.add(e.id) }
             }
         } label: {
             Label("Add effect", systemImage: "plus").font(.row).frame(minHeight: 44)
@@ -249,8 +253,8 @@ struct LooksView: View {
         let own = indexed.filter { !LookLevels.ids.contains($0.element.id) }
         let levels = indexed.filter { LookLevels.ids.contains($0.element.id) }
         return TableSection(title: effect.title) {
-            ForEach(own, id: \.element.id) { n, p in
-                paramRow(i, layer, p, focused: session.focusedParam == n)
+            ForEach(own.filter { Self.shown($0.element, layer) }, id: \.element.id) { n, p in
+                if p.isMask { paintRow(i, layer) } else { paramRow(i, layer, p, focused: session.focusedParam == n) }
             }
             if effect.hasLevels && !levels.isEmpty {
                 levelsHeader(layer)
@@ -307,6 +311,34 @@ struct LooksView: View {
                 .accessibilityValue(p.describe(value))
             }
         }
+    }
+
+    /// Two Ink's settings that only matter with another one on.
+    static func shown(_ p: LookParam, _ layer: LookLayer) -> Bool {
+        guard layer.effect == "two-ink" else { return true }
+        switch p.id {
+        case "spot_threshold": return layer.text("spot_tone") != "none"
+        case "spot_hue", "spot_tolerance": return layer.flag("spot_colour")
+        case "fps", "seconds": return layer.text("motion") != "none"
+        default: return true
+        }
+    }
+
+    /// Two Ink: paint the red areas by hand, on top of Tone and Colour.
+    private func paintRow(_ i: Int, _ layer: LookLayer) -> some View {
+        let painted = !layer.text("mask").isEmpty
+        return HStack {
+            Button { painting = i } label: {
+                Label(painted ? "Paint again" : "Paint the red areas", systemImage: "paintbrush.pointed").font(.row)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.table.accent)
+            .accessibilityIdentifier("looks.paint")
+            Spacer()
+            Text(painted ? "Painted" : "On top of tone and colour").font(.small).foregroundStyle(Theme.table.muted)
+        }
+        .frame(minHeight: 44)
+        .id("looks.paint.row")
     }
 
     /// Levels: a heading and the photo's tones with the two points marked.
@@ -441,9 +473,24 @@ struct LooksView: View {
                 }
                 .help("Ink only (I)")
             }
+            if session.exportsKeys {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Black and red for Quire").font(.row)
+                    Text("Saves black ink and red spot on transparent paper; Quire draws them in its ink and accent colours.")
+                        .font(.small).foregroundStyle(Theme.table.muted)
+                }
+            }
             if session.hasAnimated {
+                Toggle(isOn: $session.playing) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Play the motion").font(.row)
+                        Text("Moves the preview. Saving makes a still unless you save the loop.").font(.small).foregroundStyle(Theme.table.muted)
+                    }
+                }
+                .accessibilityIdentifier("looks.play")
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("A short loop (\(LookAnimation.frames) frames, 1 second) shows the flicker and glitch moving.")
+                    let timing = LookAnimation.timing(session.layers)
+                    Text("A short loop (\(timing.frames) frames, \(String(format: "%g", Double(timing.frames) / Double(timing.fps))) s) shows it moving.")
                         .font(.small).foregroundStyle(Theme.table.muted)
                     HStack(spacing: Theme.Space.actions) {
                         Button("Save GIF") { session.saveToPhotos(.gif) }
@@ -463,7 +510,9 @@ struct LooksView: View {
             }
             #endif
         } footer: {
-            FormNote(session.exportsInk
+            FormNote(session.exportsKeys
+                     ? "Saves a PNG in black and red only (.keys.png) at full size; the GIF loop is too."
+                     : session.exportsInk
                      ? "Saves a PNG marked as ink only (.ink.png) at full size; the GIF loop is marked too."
                      : "Saves a new PNG at full size. The original isn't changed.")
         }
@@ -589,6 +638,9 @@ struct LooksView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("A preset with the same name is replaced.")
+            }
+            .sheet(isPresented: Binding(get: { painting != nil }, set: { if !$0 { painting = nil } })) {
+                if let i = painting { LooksPaintView(session: session, index: i) }
             }
             .confirmationDialog("Delete the preset “\(deleting ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible) {
@@ -723,9 +775,24 @@ enum LooksDemo {
                     if n.count >= 3 { session.set("midtones", .number(n[2]), at: i) }
                 }
             }
-            if ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_SCROLL"] != nil {
+            if ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_PLAY"] != nil, let i = session.selected {
+                session.set("motion", .text("flicker"), at: i)
+                session.playing = true
+            }
+            if ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_PAINTED"] != nil, let i = session.selected, let base = session.base {
+                var m = LooksMask(width: base.width, height: base.height)
+                m.fill([CGPoint(x: base.width / 2, y: base.height / 10), CGPoint(x: base.width * 9 / 10, y: base.height / 10),
+                        CGPoint(x: base.width * 9 / 10, y: base.height * 6 / 10), CGPoint(x: base.width / 2, y: base.height * 6 / 10)],
+                       feather: 12, tool: .add)
+                if let id = try? LookMaskStore.save(m) { session.set("mask", .text(id), at: i) }
+            }
+            if let target = ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_SCROLL"] {
                 try? await Task.sleep(nanoseconds: 600_000_000)
-                session.scrollTarget = "looks.levels"
+                session.scrollTarget = target == "paint" ? "looks.paint.row" : "looks.levels"
+            }
+            if ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_OPEN_PAINT"] != nil {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                session.paintTarget = session.selected
             }
             session.notice = nil
         }

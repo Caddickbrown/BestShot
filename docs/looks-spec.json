@@ -13,6 +13,7 @@
       "bool": "true or false.",
       "color": "sRGB hex, #RRGGBB.",
       "level": "A tone from 0 (black) to 100 (white): luminance x 100.",
+      "mask": "A painted mask, by reference: a string id the app resolves to its own stored PNG (BestShot: Application Support/Looks Masks/<id>.png; Lokai: data/looks/masks/<id>.png, POST /api/image/looks/masks). Empty is no mask. The PNG covers the whole picture at any size (stretched to it); red 0...255 is 'add' and green 0...255 is 'remove', soft edges as in-between values. A reference another app can't resolve counts as empty (the rest of the look still works).",
       "gamma": "A midtone power: 1 leaves tones alone, above 1 lightens the midtones, below 1 darkens them."
     },
     "stacking": "Layers run top to bottom in list order: each layer's input is the output of the layer above it (the first gets the photo). A layer's opacity mixes its output with its input (normal blend). A layer with enabled false is skipped.",
@@ -21,6 +22,8 @@
     "animation": "Effects with animated true change with time t (0 <= t < 1 over one loop). Animated export is a short loop: 12 frames at 12 fps (1 s), long side at most 1080 px, GIF (loops forever) or MP4 (H.264). A still render uses t = 0.",
     "randomness": "Noise is a hash of pixel position (in refpx, so it scales with the image) and the layer's seed, so a render is repeatable. Exact noise patterns need not match between apps.",
     "ink_only": "Effects with ink_only true are two-colour (ink and paper) and can be exported as Ink only (follows the theme): coverage of ink becomes alpha (ink opaque, paper fully transparent), colour black. Still: PNG with a tEXt chunk, keyword quire-ink, value 1. Animated: GIF with a comment extension quire-ink=1 (1-bit alpha). File names end .ink.png / .ink.gif as a fallback marker. Quire draws such images tinted with its text colour. Offered when the last enabled layer is ink_only; its ink and paper decide the coverage: alpha = clamp(dot(pixel - paper, ink - paper) / |ink - paper|^2, 0, 1), or 1 - luminance when ink and paper are the same or when Dither uses a palette other than ink-paper / ink-paper-4.",
+    "key_colours": "Effects with key_colours true draw in exactly two key colours on paper: #000000 for the ink layer and #FF0000 for the spot layer (Quire maps black to its theme ink and red to its theme accent; anywhere else it reads as a black and red riso print). When such an effect is the last enabled layer, Copy, Share and Save hand on a key-colour file: PNG with paper fully transparent and every other pixel exactly #000000 or #FF0000, opaque, with a tEXt chunk keyword quire-keys value 1 (names end .keys.png); animated, a GIF whose palette is transparent, #000000 and #FF0000 only, comment extension quire-keys=1 (names end .keys.gif).",
+    "motion": "An effect with motion_param animates when that choice isn't 'none'. Its loop is fps x seconds frames (its own params), at most 36, instead of the 12-frame default.",
     "levels": "Effects with levels true take the three parameters under 'levels' below (alongside their own), applied to the layer's input before anything else, see 'levels'.",
     "unknown_values": "An app reading a preset fills missing parameters with defaults, clamps values to the range, and skips a layer whose effect it doesn't know (keeping it in the preset when saving)."
   },
@@ -162,6 +165,30 @@
       ]
     },
     {
+      "id": "two-ink",
+      "levels": true,
+      "key_colours": true,
+      "motion_param": "motion",
+      "title": "Two Ink",
+      "about": "A black and red print in two key colours (#000000 ink, #FF0000 spot) on transparent paper. The spot area comes from Tone (the darkest or lightest tones past a threshold), Colour (a hue within a tolerance) and Paint (a mask: red adds, green removes); m = clamp(max(tone, colour, paint add) - paint remove, 0, 1). Darkness d = 1 - luminance (after levels). Spot density = m (Fill: Solid) or m x d (Fill: Tone); ink density = d x (1 - m). Each layer is dithered on its own on cells of 'pixel' size: Ordered uses Bayer 8x8, the spot layer offset by (4, 4) cells; error diffusion runs the spot layer from the other side. The spot layer is moved by misregistration (x, and 0.6 of it in y). Where both print, ink wins. Motion: flicker (the spot threshold and density jitter each frame, like fire), embers (a few spot dots rise from the spot area), snow (they fall), shimmer (the dither pattern shifts a little each frame).",
+      "params": [
+        { "id": "algorithm", "title": "Method", "type": "choice", "options": ["ordered", "floyd-steinberg", "atkinson"], "option_titles": ["Ordered", "Floyd-Steinberg", "Atkinson"], "default": "ordered" },
+        { "id": "pixel", "title": "Pixel size", "type": "refpx", "min": 1, "max": 12, "step": 0.5, "default": 2 },
+        { "id": "spot_fill", "title": "Spot fill", "type": "choice", "options": ["tone", "solid"], "option_titles": ["Tone", "Solid"], "default": "tone", "about": "Tone: the spot layer prints the picture's shading. Solid: the spot area prints fully red." },
+        { "id": "spot_tone", "title": "Spot by tone", "type": "choice", "options": ["none", "dark", "light"], "option_titles": ["Off", "Darkest", "Lightest"], "default": "none" },
+        { "id": "spot_threshold", "title": "Tone threshold", "type": "level", "min": 0, "max": 100, "step": 1, "default": 30, "about": "Darkest: tones at or below it. Lightest: tones at or above it. A soft edge 3 points wide." },
+        { "id": "spot_colour", "title": "Spot by colour", "type": "bool", "default": false },
+        { "id": "spot_hue", "title": "Hue", "type": "deg", "min": 0, "max": 360, "step": 1, "default": 0, "about": "HSV hue; only pixels with saturation above 0.15 match." },
+        { "id": "spot_tolerance", "title": "Tolerance", "type": "deg", "min": 0, "max": 180, "step": 1, "default": 30, "about": "Hues within this many degrees match, fading out over 6 more." },
+        { "id": "mask", "title": "Paint", "type": "mask", "default": "" },
+        { "id": "misregistration", "title": "Misregistration", "type": "refpx", "min": 0, "max": 3, "step": 0.25, "default": 1 },
+        { "id": "motion", "title": "Motion", "type": "choice", "options": ["none", "flicker", "embers", "snow", "shimmer"], "option_titles": ["None", "Flicker", "Embers", "Snow", "Shimmer"], "default": "none" },
+        { "id": "fps", "title": "Frame rate", "type": "int", "min": 8, "max": 12, "step": 1, "default": 10 },
+        { "id": "seconds", "title": "Loop", "type": "int", "min": 1, "max": 3, "step": 1, "default": 2, "about": "Seconds." }
+      ],
+      "colors": []
+    },
+    {
       "id": "crt",
       "ink_only": false,
       "title": "CRT",
@@ -224,6 +251,7 @@
     { "name": "Engraving", "version": 1, "layers": [ { "effect": "etching", "enabled": true, "opacity": 1, "params": { "spacing": 4, "angle": 30, "layers": 4, "weight": 0.5 } } ] },
     { "name": "VHS", "version": 1, "layers": [ { "effect": "glitch", "enabled": true, "opacity": 1, "params": { "amount": 0.3, "block": 20, "split": 5, "seed": 7 } }, { "effect": "crt", "enabled": true, "opacity": 1, "params": { "scanlines": 0.4, "curvature": 0.15, "aberration": 3, "glow": 0.35, "flicker": 0.4 } } ] },
     { "name": "Sorted", "version": 1, "layers": [ { "effect": "pixel-sort", "enabled": true, "opacity": 1, "params": { "lower": 0.3, "upper": 0.85, "direction": "vertical", "key": "brightness" } } ] },
+    { "name": "Black and red", "version": 1, "layers": [ { "effect": "two-ink", "enabled": true, "opacity": 1, "params": { "algorithm": "ordered", "pixel": 2, "spot_tone": "dark", "spot_threshold": 25, "spot_fill": "tone", "misregistration": 1 } } ] },
     { "name": "Lamp sign", "version": 1, "layers": [ { "effect": "dot-matrix", "enabled": true, "opacity": 1, "params": { "dot": 12, "gap": 0.3, "levels": 5, "mode": "ink" } } ] }
   ]
 }

@@ -67,12 +67,24 @@ struct LookEffect: Decodable, Identifiable, Equatable {
     var ink_only: Bool? = nil
     /// Takes the shared levels step (black point, white point, midtones) first.
     var levels: Bool? = nil
+    /// Draws in the key colours (#000000 ink, #FF0000 spot) on paper: Two Ink.
+    var key_colours: Bool? = nil
+    /// Moves when this choice isn't "none" (Two Ink's motion), with its own fps and seconds.
+    var motion_param: String? = nil
     var params: [LookParam]
     let colors: [LookColour]
 
     var isAnimated: Bool { animated ?? false }
     var isInkOnly: Bool { ink_only ?? false }
     var hasLevels: Bool { levels ?? false }
+    var isKeyColours: Bool { key_colours ?? false }
+
+    /// Animated always (CRT, Glitch), or while its motion choice isn't "none".
+    func moves(_ layer: LookLayer) -> Bool {
+        if isAnimated { return true }
+        guard let mp = motion_param else { return false }
+        return (layer.params[mp]?.text ?? "none") != "none"
+    }
     /// The effect's own parameters, without the levels ones.
     var ownParams: [LookParam] { params.filter { !LookLevels.ids.contains($0.id) } }
 
@@ -99,7 +111,8 @@ struct LookParam: Decodable, Identifiable, Equatable {
     var defaultValue: LookValue { `default` }
     var isChoice: Bool { type == "choice" }
     var isBool: Bool { type == "bool" }
-    var isNumber: Bool { !isChoice && !isBool }
+    var isMask: Bool { type == "mask" }
+    var isNumber: Bool { !isChoice && !isBool && !isMask }
     var range: ClosedRange<Double> { (min ?? 0)...(max ?? 1) }
 
     func title(ofOption option: String) -> String {
@@ -114,6 +127,8 @@ struct LookParam: Decodable, Identifiable, Equatable {
         case ("choice", .text(let s)?): return (options ?? []).contains(s) ? .text(s) : `default`
         case ("bool", .flag(let b)?): return .flag(b)
         case ("bool", .number(let n)?): return .flag(n != 0)
+        case ("mask", .text(let s)?): return .text(LookMaskStore.validID(s) ? s : "")
+        case ("mask", _): return .text("")
         case (_, .number(let n)?) where isNumber:
             var v = Swift.min(Swift.max(n, range.lowerBound), range.upperBound)
             if type == "int" { v = v.rounded() }

@@ -22,7 +22,12 @@ final class LooksSession {
   private(set) var histogram: [Double] = []
 
   var layers: [LookLayer] = [] {
-    didSet { if layers != oldValue { scheduleRender() } }
+    didSet {
+      if layers != oldValue {
+        scheduleRender()
+        if playing { if hasAnimated { renderMotion() } else { playing = false } }
+      }
+    }
   }
   var selected: Int?
   /// The parameter the arrow keys change, in the selected layer.
@@ -31,6 +36,8 @@ final class LooksSession {
   var history = EditHistory<[LookLayer]>()
   /// A row of the panel to scroll to (screenshot runs).
   var scrollTarget: String?
+  /// A layer to open the painter on (screenshot runs).
+  var paintTarget: Int?
   /// The ink-only export option, where the look allows it.
   var inkOnly = false
 
@@ -174,8 +181,59 @@ final class LooksSession {
     }
   }
 
-  /// What the canvas shows.
-  var shown: CGImage? { before ? base : (rendered ?? base) }
+  /// What the canvas shows: the moving preview's frame while it plays.
+  var shown: CGImage? {
+    if before { return base }
+    if playing, !motionFrames.isEmpty { return motionFrames[motionIndex % motionFrames.count] }
+    return rendered ?? base
+  }
+
+  // MARK: - The moving preview
+
+  /// Plays the loop in the editor (a still is still what's saved unless a GIF is asked for).
+  var playing = false {
+    didSet { if playing != oldValue { playing ? startMotion() : stopMotion() } }
+  }
+  private(set) var motionFrames: [CGImage] = []
+  private(set) var motionIndex = 0
+  private var motionTask: Task<Void, Never>?
+  private var motionRender: Task<Void, Never>?
+
+  private func startMotion() {
+    renderMotion()
+    motionTask?.cancel()
+    motionTask = Task { [weak self] in
+      while !Task.isCancelled {
+        let fps = self.map { LookAnimation.timing($0.layers).fps } ?? 10
+        try? await Task.sleep(nanoseconds: UInt64(1_000_000_000 / max(fps, 1)))
+        guard let self, self.playing else { return }
+        if !self.motionFrames.isEmpty { self.motionIndex = (self.motionIndex + 1) % self.motionFrames.count }
+      }
+    }
+  }
+
+  private func stopMotion() {
+    motionTask?.cancel(); motionRender?.cancel()
+    motionFrames = []; motionIndex = 0
+  }
+
+  /// The loop's frames at the preview's size, again whenever the look changes.
+  private func renderMotion() {
+    guard playing, let base, hasAnimated else { motionFrames = []; return }
+    motionRender?.cancel()
+    let stack = layers, timing = LookAnimation.timing(stack)
+    let small = base
+    motionRender = Task { [weak self] in
+      let frames: [CGImage] = await Task.detached(priority: .userInitiated) {
+        (0..<timing.frames).compactMap { i in
+          try? LookRenderer.shared.render(small, layers: stack, time: Double(i) / Double(timing.frames), animate: true)
+        }
+      }.value
+      guard let self, !Task.isCancelled, self.layers == stack else { return }
+      self.motionFrames = frames
+    }
+  }
+
 
   // MARK: - The stack
 
@@ -184,7 +242,13 @@ final class LooksSession {
 
   func effect(of layer: LookLayer) -> LookEffect? { spec.effect(layer.effect) }
 
-  var hasAnimated: Bool { layers.contains { $0.enabled && (spec.effect($0.effect)?.isAnimated ?? false) } }
+  var hasAnimated: Bool { layers.contains { $0.enabled && (spec.effect($0.effect)?.moves($0) ?? false) } }
+
+  /// Two Ink last: files are in the key colours (black ink, red spot, transparent paper) for Quire.
+  var exportsKeys: Bool {
+    guard let last = layers.last(where: { $0.enabled }) else { return false }
+    return spec.effect(last.effect)?.isKeyColours ?? false
+  }
 
   /// Ink only works when the last layer drawn is a two-colour one.
   var canInkOnly: Bool {
@@ -404,12 +468,12 @@ final class LooksSession {
   /// The look at full size as a PNG file.
   func makeStill() async throws -> URL {
     guard let sourceURL else { throw LookRenderError.unreadable }
-    let stack = layers, ink = exportsInk
-    let name = LookExport.fileName(stem: self.name, look: lookName, kind: .png, inkOnly: ink)
+    let stack = layers, keys = exportsKeys, ink = exportsInk && !keys
+    let name = LookExport.fileName(stem: self.name, look: lookName, kind: .png, inkOnly: ink, keys: keys)
     let url = try await Task.detached(priority: .userInitiated) { () throws -> URL in
       let full = try LookRenderer.shared.load(sourceURL)
       let image = try LookRenderer.shared.render(full, layers: stack, inkOnly: ink)
-      let data = try LookExport.png(image, inkOnly: ink)
+      let data = keys ? try LookExport.keysPNG(image) : try LookExport.png(image, inkOnly: ink)
       let url = LookExport.folder.appendingPathComponent(name)
       try data.write(to: url, options: .atomic)
       return url
@@ -421,19 +485,23 @@ final class LooksSession {
   /// A short loop: a GIF (ink only allowed) or an MP4.
   func makeAnimated(_ kind: LookExport.Kind) async throws -> URL {
     guard let sourceURL else { throw LookRenderError.unreadable }
-    let stack = layers, ink = exportsInk && kind == .gif
-    let name = LookExport.fileName(stem: self.name, look: lookName, kind: kind, inkOnly: ink)
+    let stack = layers, keys = exportsKeys && kind == .gif, ink = exportsInk && kind == .gif && !keys
+    let timing = LookAnimation.timing(stack)
+    let name = LookExport.fileName(stem: self.name, look: lookName, kind: kind, inkOnly: ink, keys: keys)
     let frames = try await Task.detached(priority: .userInitiated) { () throws -> [CGImage] in
       let small = try LookRenderer.shared.load(sourceURL, maxSide: LookAnimation.maxSide)
-      return try (0..<LookAnimation.frames).map { i in
-        try LookRenderer.shared.render(small, layers: stack, time: Double(i) / Double(LookAnimation.frames), animate: true, inkOnly: ink)
+      return try (0..<timing.frames).map { i in
+        try LookRenderer.shared.render(small, layers: stack, time: Double(i) / Double(timing.frames), animate: true, inkOnly: ink)
       }
     }.value
     let url = LookExport.folder.appendingPathComponent(name)
     if kind == .mp4 {
-      try await LookExport.mp4(frames, fps: LookAnimation.fps, loops: 3, to: url)
+      try await LookExport.mp4(frames, fps: timing.fps, loops: 3, to: url)
+    } else if keys {
+      let data = await Task.detached { LookKeyGIF.make(frames.compactMap(LookTwoInk.keyImage), delay: 1.0 / Double(timing.fps)) }.value
+      try data.write(to: url, options: .atomic)
     } else {
-      let data = try await Task.detached { try LookExport.gif(frames, delay: 1.0 / Double(LookAnimation.fps), inkOnly: ink) }.value
+      let data = try await Task.detached { try LookExport.gif(frames, delay: 1.0 / Double(timing.fps), inkOnly: ink) }.value
       try data.write(to: url, options: .atomic)
     }
     made = url
@@ -458,8 +526,8 @@ final class LooksSession {
     working(animated ? "Making the GIF…" : "Copying…") { [self] in
       let url = animated ? try await makeAnimated(.gif) : try await makeStill()
       let data = try Data(contentsOf: url)
-      LookExport.copy(data, kind: animated ? .gif : .png, inkOnly: exportsInk)
-      notice = animated ? "Copied the GIF." : exportsInk ? "Copied, ink only." : "Copied."
+      LookExport.copy(data, kind: animated ? .gif : .png, inkOnly: exportsInk || exportsKeys)
+      notice = animated ? "Copied the GIF." : exportsKeys ? "Copied in black and red." : exportsInk ? "Copied, ink only." : "Copied."
     }
   }
 

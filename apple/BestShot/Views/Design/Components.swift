@@ -267,8 +267,9 @@ extension EmptyState where Actions == EmptyView {
     }
 }
 
-/// A section of a system Form or List set like the sheet: a mono label over
-/// rows on paper.
+/// A section of a system Form or List set like the sheet: a small mono label
+/// over plain rows on the table, hairlines between them. No grey card behind
+/// the rows (Dan, 6 Dec: the bars around each option looked weird).
 struct TableSection<Content: View, Footer: View>: View {
     var title: String?
     @ViewBuilder var content: () -> Content
@@ -276,7 +277,9 @@ struct TableSection<Content: View, Footer: View>: View {
 
     var body: some View {
         Section {
-            content().listRowBackground(Theme.table.paper)
+            content()
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(Theme.table.rule)
         } header: {
             if let title { SheetLabel(title) }
         } footer: {

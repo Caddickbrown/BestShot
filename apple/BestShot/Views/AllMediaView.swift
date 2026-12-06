@@ -83,7 +83,9 @@ struct AllMediaView: View {
                     }
                     .pickerStyle(.menu)
                 } label: {
-                    Label("Options", systemImage: "ellipsis.circle")
+                    // Filter and grid size: the funnel every list's menu uses,
+                    // not a second ⋯ beside the bar's own.
+                    Label("Filter and Grid", systemImage: "line.3.horizontal.decrease")
                 }
             }
         }

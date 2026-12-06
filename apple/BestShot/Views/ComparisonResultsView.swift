@@ -24,7 +24,8 @@ struct ComparisonResultsView: View {
                                 .clipped()
                             Text(item.filename).lineLimit(1)
                         }
-                        .listRowBackground(Theme.table.paper)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparatorTint(Theme.table.rule)
                     }
                 } header: {
                     SheetLabel("\(session.comparisonsAsked) comparisons · \(session.comparisonsSkipped) inferred")

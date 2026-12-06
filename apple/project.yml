@@ -73,3 +73,22 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.caddickbrown.bestshot.tests
+
+  # The UI walkthrough (uitests/run.sh): taps through the main menu on an
+  # iPhone and an iPad and saves screenshots. iOS only; not part of CI.
+  BestShotUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: BestShotUITests
+    dependencies:
+      - target: BestShot_iOS
+    scheme:
+      testTargets:
+        - BestShotUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.caddickbrown.bestshot.uitests
+        TEST_TARGET_NAME: BestShot_iOS
+        GENERATE_INFOPLIST_FILE: YES

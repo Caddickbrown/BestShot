@@ -126,7 +126,7 @@ struct FullscreenViewerView: View {
                         slideshow = false
                         antiCrop = AntiCropRequest(url: item.fileURL)
                     } label: {
-                        Image(systemName: "rectangle.split.2x1").padding(10)
+                        Image(systemName: Theme.Symbol.antiCrop).padding(10)
                     }
                     .accessibilityLabel("Anti-Crop")
                     Button {

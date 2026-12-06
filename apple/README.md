@@ -83,6 +83,11 @@ xcodebuild test -project BestShot.xcodeproj -scheme BestShot_macOS -destination 
 (including reading a `.bestshot-cull.json` exactly as the Linux app writes it);
 `ComparisonEngineTests` cover the projects' Compare.
 
+`uitests/run.sh` is the UI walkthrough (not in CI): it opens the main menu and
+each place on an iPad (dark landscape and portrait, light, the largest text
+size) and an iPhone (dark, light), and saves screenshots and notes (the
+sidebar's width, its rows' heights) to `uitests/out/`.
+
 GitHub Actions (`.github/workflows/apple.yml`) runs all of this on a macOS
 runner for every push touching `apple/` or `core/`.
 

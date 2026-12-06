@@ -347,7 +347,7 @@ struct GalleryView: View {
                 CommandsMenuItem()
                 #endif
             } label: {
-                Label("Options", systemImage: "ellipsis.circle")
+                Label("Options", systemImage: "ellipsis")
             }
         }
     }

@@ -43,19 +43,33 @@ struct BrandMark: View {
 /// The mark and the name, as the top of the main menu: the same parts as a
 /// `ScreenHeader`, with the mark beside the name.
 struct BrandHeader: View {
+    /// Beside an iPad's pane rather than a phone's screen of its own. Passed
+    /// in: inside the sidebar's column the size class always reads compact.
+    var besidePane = false
     var palette: Theme.Palette = Theme.table
 
     var body: some View {
         #if os(iOS)
-        // The mark and the name sit centred in the navigation bar (see
-        // BrandBarTitle); under the bar, only the rule that ends the header.
-        HairlineRule(palette: palette)
+        if !besidePane {
+            // On a phone the mark and the name sit centred in the navigation
+            // bar (see BrandBarTitle); under the bar, only the rule that ends the header.
+            HairlineRule(palette: palette)
+        } else {
+            // Beside an iPad's pane the sidebar's bar is narrow and holds the
+            // buttons, so the name has this row to itself, in full.
+            header(mark: 32, font: .sectionTitle, top: 2, bottom: Theme.Space.stack)
+        }
         #else
+        header(mark: 44, font: .screenTitle, top: Theme.Space.headerTop, bottom: Theme.Space.headerBottom)
+        #endif
+    }
+
+    private func header(mark: CGFloat, font: Font, top: CGFloat, bottom: CGFloat) -> some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                BrandMark(palette: palette).frame(width: 44, height: 44)
+            HStack(alignment: .center, spacing: 10) {
+                BrandMark(palette: palette).frame(width: mark, height: mark)
                 Text("BestShot")
-                    .font(.screenTitle)
+                    .font(font)
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -64,12 +78,11 @@ struct BrandHeader: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.Space.screen)
-            .padding(.top, Theme.Space.headerTop)
-            .padding(.bottom, Theme.Space.headerBottom)
+            .padding(.top, top)
+            .padding(.bottom, bottom)
             HairlineRule(palette: palette)
         }
         .background(palette.background)
-        #endif
     }
 }
 

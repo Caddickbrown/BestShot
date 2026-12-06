@@ -35,7 +35,7 @@ struct FolderSelectionBar: View {
         HStack(spacing: Theme.Space.actions) {
             Text("\(session.selection.count) selected").font(.mono(13, medium: true))
             Spacer()
-            FolderToolButton(label: "Glue", symbol: "rectangle.split.2x1.fill", key: "⌥⌘G", palette: Theme.table) { session.openGlue() }
+            FolderToolButton(label: "Glue", symbol: Theme.Symbol.glue, key: "⌥⌘G", palette: Theme.table) { session.openGlue() }
                 .disabled(session.selection.count < 2)
             Button("Clear") { session.clearSelection() }.buttonStyle(.text)
         }

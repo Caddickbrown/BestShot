@@ -23,13 +23,13 @@ struct BulkActionBar: View {
 
             if let onJoin {
                 Button(action: onJoin) {
-                    Label("Join Videos", systemImage: "film.stack")
+                    Label("Join Videos", systemImage: Theme.Symbol.joinVideos)
                 }
             }
 
             if let onGlue {
                 Button(action: onGlue) {
-                    Label("Glue", systemImage: "rectangle.split.2x1.fill")
+                    Label("Glue", systemImage: Theme.Symbol.glue)
                 }
                 .help("Glue the chosen photos")
             }

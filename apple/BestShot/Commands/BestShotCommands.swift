@@ -682,11 +682,11 @@ struct BestShotCommandList: CommandList {
                 rows.append(Row("project.downloadselected", "Download the chosen (ZIP)", symbol: "archivebox",
                                 step: .run(.downloadSelected), synonyms: ["share", "export", "zip"], context: here))
                 if p.canJoin {
-                    rows.append(Row("project.join", "Join the chosen videos", symbol: "film.stack", step: .run(.joinSelected),
+                    rows.append(Row("project.join", "Join the chosen videos", symbol: Theme.Symbol.joinVideos, step: .run(.joinSelected),
                                     synonyms: ["merge", "combine"], context: here))
                 }
                 if p.canGlue {
-                    rows.append(Row("project.glue", "Glue the chosen photos", symbol: "rectangle.split.2x1.fill", step: .run(.glueSelected),
+                    rows.append(Row("project.glue", "Glue the chosen photos", symbol: Theme.Symbol.glue, step: .run(.glueSelected),
                                     synonyms: ["combine", "collage", "stitch"], context: here))
                 }
                 rows.append(Row("project.deleteselected", "Delete the chosen…", detail: "Asks first", symbol: "trash",
@@ -867,18 +867,18 @@ struct BestShotCommandList: CommandList {
         #if os(iOS)
         // The tools are screens of their own, with pickers: chosen on the monitor, they open on the phone.
         let tools = onMonitor ? "The tool opens on the phone." : nil
-        rows.append(Row("go.joinvideos", "Join Videos", detail: onMonitor ? "On the phone" : nil, symbol: "film.stack",
+        rows.append(Row("go.joinvideos", "Join Videos", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.joinVideos,
                         step: .run(.joinVideos), synonyms: ["tools", "merge", "combine", "video"], onPhone: tools))
-        rows.append(Row("go.anticrop", "Anti-Crop", detail: onMonitor ? "On the phone" : nil, symbol: "rectangle.split.2x1",
+        rows.append(Row("go.anticrop", "Anti-Crop", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.antiCrop,
                         step: .run(.antiCrop), synonyms: ["tools", "band", "cut", "remove middle"], onPhone: tools))
         #endif
         #if os(iOS) || os(macOS)
         let photoTools = onMonitor ? "The tool opens on the phone." : nil
-        rows.append(Row("go.glue", "Glue", detail: onMonitor ? "On the phone" : nil, symbol: "rectangle.split.2x1.fill",
+        rows.append(Row("go.glue", "Glue", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.glue,
                         step: .run(.glue), synonyms: ["tools", "join photos", "combine", "collage", "stitch", "side by side"], onPhone: photoTools))
-        rows.append(Row("go.multicrop", "Multi crop", detail: onMonitor ? "On the phone" : nil, symbol: "crop",
+        rows.append(Row("go.multicrop", "Multi crop", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.multiCrop,
                         step: .run(.multiCrop), synonyms: ["tools", "scan", "split", "contact sheet", "extract photos"], onPhone: photoTools))
-        rows.append(Row("go.looks", "Looks", detail: onMonitor ? "On the phone" : nil, symbol: "camera.filters",
+        rows.append(Row("go.looks", "Looks", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.looks,
                         step: .run(.looks), synonyms: ["tools", "effects", "filters", "dither", "halftone", "riso", "ascii", "crt", "glitch", "pixel sort", "print"],
                         onPhone: photoTools))
         #endif
@@ -891,11 +891,11 @@ struct BestShotCommandList: CommandList {
 
     private static func symbol(_ section: MonitorSection) -> String {
         switch section {
-        case .triage: return "rectangle.stack.badge.person.crop"
-        case .rank: return "list.number"
-        case .organise: return "folder.badge.plus"
-        case .allMedia: return "square.grid.2x2"
-        case .projects: return "folder"
+        case .triage: return Theme.Symbol.triage
+        case .rank: return Theme.Symbol.rank
+        case .organise: return Theme.Symbol.organise
+        case .allMedia: return Theme.Symbol.allMedia
+        case .projects: return Theme.Symbol.project
         case .settings: return "gearshape"
         }
     }

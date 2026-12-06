@@ -4,3 +4,4 @@ DerivedData/
 # Built by scripts/build-core.sh
 Frameworks/
 BestShot/Generated/
+uitests/out/

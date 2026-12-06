@@ -35,6 +35,7 @@ struct RootView: View {
     /// screen of its own, and a row tapped there opens the place.
     @State private var reselects = TabReselect<SidebarSelection>()
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     enum SidebarSelection: Hashable {
         case triage
@@ -79,69 +80,64 @@ struct RootView: View {
             if let place, sizeClass != .compact { reselects.tapped(place, current: place) }
         }) {
             MenuSection("Review") {
-                MenuRow("Triage", systemImage: "rectangle.stack.badge.person.crop")
-                    .tag(SidebarSelection.triage)
-                MenuRow("Organise", systemImage: "folder.badge.plus")
-                    .tag(SidebarSelection.organise)
-                MenuRow("Rank", systemImage: "list.number")
-                    .tag(SidebarSelection.rank)
+                menuRow("Triage", Theme.Symbol.triage, .triage)
+                menuRow("Organise", Theme.Symbol.organise, .organise)
+                menuRow("Rank", Theme.Symbol.rank, .rank)
             }
             #if os(macOS)
             MenuSection("Folders") {
-                MenuRow("Cull a folder", systemImage: "folder")
-                    .tag(SidebarSelection.folders)
+                menuRow("Cull a folder", Theme.Symbol.folders, .folders)
             }
             #endif
-            #if os(iOS)
-            // iPhone and iPad only for now: the Mac and the other apps don't have them.
             MenuSection("Tools") {
-                MenuRow("Join Videos", systemImage: "film.stack")
-                    .tag(SidebarSelection.joinVideos)
-                MenuRow("Anti-Crop", systemImage: "rectangle.split.2x1")
-                    .tag(SidebarSelection.antiCrop)
-                MenuRow("Glue", systemImage: "rectangle.split.2x1.fill")
-                    .tag(SidebarSelection.glue)
-                MenuRow("Multi Crop", systemImage: "crop")
-                    .tag(SidebarSelection.multiCrop)
-                MenuRow("Looks", systemImage: "camera.filters")
-                    .tag(SidebarSelection.looks)
+                #if os(iOS)
+                // iPhone and iPad only for now: the Mac and the other apps don't have them.
+                menuRow("Join Videos", Theme.Symbol.joinVideos, .joinVideos)
+                menuRow("Anti-Crop", Theme.Symbol.antiCrop, .antiCrop)
+                #endif
+                // On the Mac: Glue, Multi Crop and Looks on any files (Folders has them on its photos too).
+                menuRow("Glue", Theme.Symbol.glue, .glue)
+                menuRow("Multi Crop", Theme.Symbol.multiCrop, .multiCrop)
+                menuRow("Looks", Theme.Symbol.looks, .looks)
             }
-            #else
-            // On the Mac: Glue, Multi Crop and Looks on any files (Folders has them on its photos too).
-            MenuSection("Tools") {
-                MenuRow("Glue", systemImage: "rectangle.split.2x1.fill")
-                    .tag(SidebarSelection.glue)
-                MenuRow("Multi Crop", systemImage: "crop")
-                    .tag(SidebarSelection.multiCrop)
-                MenuRow("Looks", systemImage: "camera.filters")
-                    .tag(SidebarSelection.looks)
-            }
-            #endif
             MenuSection("Library") {
-                MenuRow("All Media", systemImage: "square.grid.2x2")
-                    .tag(SidebarSelection.allMedia)
+                menuRow("All Media", Theme.Symbol.allMedia, .allMedia)
             }
             MenuSection("Projects") {
                 if projects.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         FormNote("Nothing here yet. A project is a set of photos you import to rank together, apart from your library.")
+                            .fixedSize(horizontal: false, vertical: true)
                         Button("New Project") { showingNewProject = true }
                             .buttonStyle(.text)
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 6)
+                    .menuRowBackground(selected: false)
                 }
                 ForEach(projects) { project in
                     projectRow(project)
                 }
             }
         }
+        .accessibilityIdentifier("main-menu")
+        #if os(iOS)
+        // Plain rows on the table, small labels over each group: no cards.
+        .listStyle(.sidebar)
+        .environment(\.defaultMinListRowHeight, 44)
+        #endif
         .tableSurfaceList()
         // The mark and the name head the menu, as a screen's header heads it.
-        .safeAreaInset(edge: .top, spacing: 0) { BrandHeader() }
+        .safeAreaInset(edge: .top, spacing: 0) { BrandHeader(besidePane: besidePane) }
         #if os(macOS)
         // Wide enough for the name on one line: narrower, the Mac stacked
         // "BestShot" a letter per line and cut the rows short (18 Nov run).
         .navigationSplitViewColumnWidth(min: 230, ideal: 250, max: 320)
+        #else
+        // An iPad's sidebar, not a phone's list stretched across a third of
+        // the screen (Dan, 6 Dec: it was 540pt wide with tall rows).
+        // At the largest text sizes it widens, so a name never breaks mid-word.
+        .navigationSplitViewColumnWidth(min: 280, ideal: typeSize.isAccessibilitySize ? 440 : 320,
+                                        max: typeSize.isAccessibilitySize ? 500 : 360)
         #endif
         .navigationTitle("BestShot")
         #if os(iOS)
@@ -153,8 +149,12 @@ struct RootView: View {
     @ToolbarContentBuilder
     private var sidebarToolbar: some ToolbarContent {
         #if os(iOS)
-        // The mark and the name, centred in the bar's own row.
-        ToolbarItem(placement: .principal) { BrandBarTitle() }
+        // On a phone the mark and the name sit centred in the bar's own row.
+        // Beside an iPad's pane they have a row of their own under the bar
+        // (BrandHeader), so the buttons here never squeeze them to "Be…".
+        ToolbarItem(placement: .principal) {
+            if !besidePane { BrandBarTitle() } else { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+        }
         #endif
         // Both in plain sight. A secondary item folds into the bar's own
         // overflow button, which put one More menu inside another.
@@ -256,6 +256,16 @@ struct RootView: View {
                 }
                 #endif
             }
+    }
+
+    /// An iPad's or a Mac's menu, beside the open place. Read here, at the
+    /// window: inside the sidebar's column the size class is always compact.
+    private var besidePane: Bool {
+        #if os(iOS)
+        sizeClass != .compact
+        #else
+        true
+        #endif
     }
 
     /// Every screen but a project's, which has Commands in its Options menu.
@@ -393,7 +403,7 @@ struct RootView: View {
 
     /// A project in the menu: tap to open; swipe or long-press to rename or delete.
     private func projectRow(_ project: Project) -> some View {
-        ProjectRow(project: project)
+        ProjectRow(project: project, selected: besidePane && selection == .project(project.uuid))
             .contextMenu { projectMenu(project) }
             .swipeActions(edge: .trailing) {
                 Button { deleting = project } label: {
@@ -421,6 +431,12 @@ struct RootView: View {
         }
     }
 
+    /// A place in the menu, marked when it's the one open beside it.
+    private func menuRow(_ title: String, _ symbol: String, _ place: SidebarSelection) -> some View {
+        MenuRow(title, systemImage: symbol, selected: besidePane && selection == place)
+            .tag(place)
+    }
+
     private func startRenaming(_ project: Project) {
         newName = project.name
         renaming = project
@@ -444,19 +460,20 @@ struct RootView: View {
 
 private struct ProjectRow: View {
     let project: Project
+    var selected = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "folder")
-                .foregroundStyle(Theme.table.muted)
+            MenuIcon(Theme.Symbol.project, selected: selected)
             VStack(alignment: .leading, spacing: 2) {
-                Text(project.name).font(.row).lineLimit(1)
+                Text(project.name).font(.menuRow).lineLimit(1).minimumScaleFactor(0.75)
                 Text("\(project.itemCount) item\(project.itemCount == 1 ? "" : "s")")
                     .font(.small)
                     .foregroundStyle(Theme.table.muted)
             }
         }
-        .menuRowBackground()
+        .padding(.vertical, 2)
+        .menuRowBackground(selected: selected)
     }
 }
 
@@ -479,36 +496,69 @@ private struct MenuSection<Content: View>: View {
     }
 }
 
-/// A place in the main menu: a quiet icon and the name in mono, on the table.
+/// A place in the main menu: a quiet outline icon and the name in mono.
 private struct MenuRow: View {
     let title: String
     let systemImage: String
+    var selected = false
 
-    init(_ title: String, systemImage: String) {
+    init(_ title: String, systemImage: String, selected: Bool = false) {
         self.title = title
         self.systemImage = systemImage
+        self.selected = selected
     }
 
     var body: some View {
         Label {
-            Text(title).font(.row)
+            Text(title).font(.menuRow).foregroundStyle(Theme.table.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         } icon: {
-            Image(systemName: systemImage).foregroundStyle(Theme.table.muted)
+            MenuIcon(systemImage, selected: selected)
         }
-        .menuRowBackground()
+        .menuRowBackground(selected: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The menu's icons: outlines only, one weight and one width, so a filled or
+/// busier symbol never stands out from the rest.
+private struct MenuIcon: View {
+    let name: String
+    var selected = false
+
+    init(_ name: String, selected: Bool = false) {
+        self.name = name
+        self.selected = selected
+    }
+
+    var body: some View {
+        Image(systemName: name)
+            .symbolVariant(.none)
+            .symbolRenderingMode(.monochrome)
+            .font(.menuRow.weight(.regular))
+            .imageScale(.medium)
+            .foregroundStyle(selected ? Theme.table.accent : Theme.table.muted)
+            .frame(width: 26)
     }
 }
 
 private struct MenuRowBackground: ViewModifier {
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
+    /// Only ever true beside the pane (see `besidePane`).
+    let selected: Bool
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        // On a phone the menu is a list of rows on paper. Beside the iPad's screen
-        // it's a sidebar, and the system draws which row is open.
-        if sizeClass == .compact { content.listRowBackground(Theme.table.paper) } else { content }
+        // Plain rows on the table. Beside an iPad's pane the open place has a
+        // faint wash of the accent and its icon in red; on a phone the menu is
+        // a screen of its own, so nothing is marked.
+        content
+            .listRowSeparator(.hidden)
+            .listRowBackground(
+                (selected ? Theme.table.accent.opacity(0.12) : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md))
+                    .padding(.horizontal, 10)
+            )
         #else
         content
         #endif
@@ -516,7 +566,19 @@ private struct MenuRowBackground: ViewModifier {
 }
 
 private extension View {
-    func menuRowBackground() -> some View { modifier(MenuRowBackground()) }
+    func menuRowBackground(selected: Bool) -> some View { modifier(MenuRowBackground(selected: selected)) }
+}
+
+private extension Font {
+    /// A row in the main menu: Plex Mono a step up from `.row` on an iPad's
+    /// sidebar, scaled with the text size like the rest.
+    static var menuRow: Font {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad ? .mono(16) : .row
+        #else
+        .row
+        #endif
+    }
 }
 
 /// Sheet for creating a project (name + optional description), mirroring the

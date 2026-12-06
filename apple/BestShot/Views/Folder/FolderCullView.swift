@@ -176,7 +176,7 @@ struct FolderCullView: View {
         let glue: String = session.selection.isEmpty ? "Glue" : "Glue \(session.selection.count)"
         return HStack(spacing: 0) {
             FolderToolButton(label: "Multi Crop", symbol: "crop", key: "⌥⌘C", palette: palette) { session.openMultiCrop() }
-            FolderToolButton(label: glue, symbol: "rectangle.split.2x1.fill",
+            FolderToolButton(label: glue, symbol: Theme.Symbol.glue,
                              key: "⌥⌘G", palette: palette) { session.openGlue() }
         }
     }

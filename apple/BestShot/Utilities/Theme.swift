@@ -105,6 +105,22 @@ enum Theme {
         static let bar: CGFloat = 12
     }
 
+    /// Each place's icon: plain outlines at one weight, the same in the main
+    /// menu, the ⌘K menu and the buttons that open a tool.
+    enum Symbol {
+        static let triage = "rectangle.stack"
+        static let organise = "tray.and.arrow.down"
+        static let rank = "list.number"
+        static let folders = "folder"
+        static let joinVideos = "film"
+        static let antiCrop = "rectangle.compress.vertical"
+        static let glue = "rectangle.split.2x1"
+        static let multiCrop = "crop"
+        static let looks = "camera.filters"
+        static let allMedia = "square.grid.2x2"
+        static let project = "folder"
+    }
+
     /// The only radii. Prints and tiles have none; pills are capsules.
     /// The same names as `--radius-sm`, `--radius-md`, `--radius-lg` on the web.
     enum Radius {

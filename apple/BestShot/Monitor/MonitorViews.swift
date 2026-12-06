@@ -726,6 +726,12 @@ private struct MonitorToolScreen: View {
             } else {
                 Text("Choose an image on the phone.").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
             }
+        case .looks(let s):
+            if let image = s.shown {
+                Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit()
+            } else {
+                Text("Choose a photo on the phone.").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
+            }
         }
     }
 
@@ -738,6 +744,7 @@ private struct MonitorToolScreen: View {
         switch tool {
         case .glue(let s): return s.before ? "Glue · before" : "Glue"
         case .multiCrop(let s): return s.renumbering != nil ? "Multi Crop · renumbering" : "Multi Crop"
+        case .looks(let s): return s.before ? "Looks · before" : "Looks"
         }
     }
 
@@ -750,6 +757,8 @@ private struct MonitorToolScreen: View {
             guard let source = s.source else { return "" }
             let n = s.included.count
             return "\(source.name) · \(n) photo\(n == 1 ? "" : "s") · \(s.format.title)"
+        case .looks(let s):
+            return MonitorToolScreen.looksDetail(s)
         }
     }
 
@@ -762,6 +771,32 @@ private struct MonitorToolScreen: View {
             if s.busy { return s.phase }
             if s.renumbering != nil { return "Press 1–9 for the boxes in their new order. Esc ends." }
             return s.error ?? s.validation ?? s.notice
+        case .looks(let s):
+            if s.busy { return s.phase }
+            return s.error ?? s.notice
         }
+    }
+}
+
+extension MonitorToolScreen {
+    /// The layers, the lit one marked, and the setting the arrows change.
+    @MainActor
+    static func looksDetail(_ s: LooksSession) -> String {
+        let names = s.layers.enumerated().map { i, l in
+            let title = s.effect(of: l)?.title ?? l.effect
+            return (i == s.selected ? "› " : "") + (l.enabled ? title : "(\(title))")
+        }
+        var detail = names.isEmpty ? "No layers" : names.joined(separator: "  ")
+        if let i = s.selected, s.layers.indices.contains(i) {
+            let params = s.keyParams
+            if s.focusedParam < params.count {
+                let p = params[s.focusedParam]
+                detail += " · \(p.title) \(p.describe(s.layers[i].params[p.id] ?? p.defaultValue))"
+            } else {
+                detail += " · Opacity \(Int((s.layers[i].opacity * 100).rounded()))%"
+            }
+        }
+        if s.exportsInk { detail += " · ink only" }
+        return detail
     }
 }

@@ -35,6 +35,15 @@ A native photo culling and ranking app, fully on-device. It shares its look
   nothing. Multi Crop cuts a scan one print at a time into "Pieces to
   export" (kept in Application Support/Working Copies until exported), with
   the cut sections marked on the scan and left out of Find.
+- **Looks** (iPhone, iPad, Mac): print and screen effects stacked as layers
+  over a photo (Dither, Halftone, Risograph, Photocopy, Etching, Dot Matrix,
+  ASCII, CRT, Glitch, Pixel Sort), previewed live, with presets. Copy, Share
+  or Save to Photos makes a new PNG (CRT and Glitch also a looping GIF or
+  MP4); "Ink only" exports a transparent, marked `.ink.png` / `.ink.gif`
+  that Quire tints to its theme. The effects, settings and defaults come from
+  [`docs/looks-spec.json`](../docs/looks-spec.json), shared with Lokai.
+  Effects are Core Image Metal kernels (`BestShot/Looks/LookKernels.metal`,
+  built with `-fcikernel`); Dither and Pixel Sort run on the CPU.
 - **Projects / Compare**: the original web-app ranking over imported copies.
   Tap one to open it; rename or delete it by swiping its row, long-pressing
   it, or from its ⋯ menu. Deleting asks first and never deletes photos: the
@@ -107,6 +116,11 @@ exports the pieces. Cut sections stay marked on the scan and Find leaves
 them out. `⌥↵` makes all and saves in one step.
 
 Anti-Crop: `↵` cut · `⌘Z` / `⇧⌘Z` undo and redo a cut · `⌘S` export.
+
+Looks: `Tab` / `⇧Tab` layer · `⌥↑` `⌥↓` move it · `↑` `↓` setting · `←` `→`
+change it (`⇧` ×10) · `1`-`9`, `0` add an effect · `e` layer on or off · `r`
+reset it · `⌫` remove it · `-` `=` opacity · `p` / `⇧P` preset · `i` ink only ·
+`\` before (hold) · `⌘C` copy · `↵` / `⌘S` save to Photos · `⌘Z` / `⇧⌘Z`.
 
 Compare: `←`/`1` left · `→`/`2` right · `Space` skip · `⌫` undo · `Esc` save
 and exit.

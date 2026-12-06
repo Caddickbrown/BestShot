@@ -87,7 +87,7 @@ enum BestShotCommandMenu {
                 let app = AppCommands.shared
                 if app.place != .project(id) { app.send(.project(id)) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { app.send(command) }
-            case .joinVideos, .antiCrop, .glue, .multiCrop:
+            case .joinVideos, .antiCrop, .glue, .multiCrop, .looks:
                 AppCommands.shared.send(command)
             default:
                 desk.run(command)
@@ -109,7 +109,7 @@ enum BestShotCommandMenu {
             Task { if let said = await task(), !said.isEmpty { app.message = said } }
         }
         switch command {
-        case .go, .project, .joinVideos, .antiCrop, .glue, .multiCrop, .newProject, .renameProject, .deleteProject:
+        case .go, .project, .joinVideos, .antiCrop, .glue, .multiCrop, .looks, .newProject, .renameProject, .deleteProject:
             app.send(command)
 
         // The session's own, so the phone's Undo takes them back in order with the swipes.

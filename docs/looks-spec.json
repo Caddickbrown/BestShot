@@ -18,6 +18,7 @@
     "ink_and_paper": "Where an effect has ink and paper, paper is the background (luminance 1 maps to paper) and ink is the mark (luminance 0 maps to ink).",
     "animation": "Effects with animated true change with time t (0 <= t < 1 over one loop). Animated export is a short loop: 12 frames at 12 fps (1 s), long side at most 1080 px, GIF (loops forever) or MP4 (H.264). A still render uses t = 0.",
     "randomness": "Noise is a hash of pixel position (in refpx, so it scales with the image) and the layer's seed, so a render is repeatable. Exact noise patterns need not match between apps.",
+    "ink_only": "Effects with ink_only true are two-colour (ink and paper) and can be exported as Ink only (follows the theme): coverage of ink becomes alpha (ink opaque, paper fully transparent), colour black. Still: PNG with a tEXt chunk, keyword quire-ink, value 1. Animated: GIF with a comment extension quire-ink=1 (1-bit alpha). File names end .ink.png / .ink.gif as a fallback marker. Quire draws such images tinted with its text colour. Offered when the last enabled layer is ink_only; its ink and paper decide the coverage: alpha = clamp(dot(pixel - paper, ink - paper) / |ink - paper|^2, 0, 1), or 1 - luminance when ink and paper are the same or when Dither uses a palette other than ink-paper / ink-paper-4.",
     "unknown_values": "An app reading a preset fills missing parameters with defaults, clamps values to the range, and skips a layer whose effect it doesn't know (keeping it in the preset when saving)."
   },
   "layer_fields": {
@@ -29,6 +30,7 @@
   "effects": [
     {
       "id": "dither",
+      "ink_only": true,
       "title": "Dither",
       "about": "Few-colour image with dithered tones. Error diffusion or an ordered (Bayer 8x8) pattern, on cells of 'pixel' size.",
       "params": [
@@ -44,8 +46,9 @@
     },
     {
       "id": "halftone",
+      "ink_only": true,
       "title": "Halftone",
-      "about": "Printed screen: a rotated grid of dots or lines whose size follows darkness. Colour mode uses four CMYK screens at 15, 75, 0 and 45 degrees plus 'angle'.",
+      "about": "Printed screen: a rotated grid of dots or lines whose size follows darkness. Colour mode uses four CMYK screens: cyan at angle - 30, magenta at angle + 30, yellow at angle - 45 and black at angle (15, 75, 0 and 45 degrees at the default 45), multiplied on the paper.",
       "params": [
         { "id": "cell", "title": "Cell size", "type": "refpx", "min": 3, "max": 40, "step": 0.5, "default": 9 },
         { "id": "angle", "title": "Angle", "type": "deg", "min": 0, "max": 90, "step": 1, "default": 45 },
@@ -59,6 +62,7 @@
     },
     {
       "id": "risograph",
+      "ink_only": false,
       "title": "Risograph",
       "about": "Two or three spot inks printed with grain and slight misregistration. Each ink's density is the photo's darkness projected onto that ink's absorbance (1 - ink colour); layers multiply on the paper.",
       "params": [
@@ -76,6 +80,7 @@
     },
     {
       "id": "photocopy",
+      "ink_only": true,
       "title": "Photocopy",
       "about": "Hard-contrast toner copy with speckle and roller streaks.",
       "params": [
@@ -91,6 +96,7 @@
     },
     {
       "id": "etching",
+      "ink_only": true,
       "title": "Etching",
       "about": "Engraved hatching: up to four sets of parallel lines, each set starting at a darker tone and turned a further 45 degrees.",
       "params": [
@@ -106,6 +112,7 @@
     },
     {
       "id": "dot-matrix",
+      "ink_only": true,
       "title": "Dot Matrix",
       "about": "A grid of round lamps (an LED sign or dot display): each lamp's brightness is the cell's luminance in 'levels' steps; paper is the unlit background.",
       "params": [
@@ -121,6 +128,7 @@
     },
     {
       "id": "ascii",
+      "ink_only": true,
       "title": "ASCII",
       "about": "The photo drawn in monospace characters, one per cell (cells are 0.6 as wide as tall). Characters run from lightest to densest; with ink on paper the densest goes where the photo is darkest.",
       "params": [
@@ -136,6 +144,7 @@
     },
     {
       "id": "crt",
+      "ink_only": false,
       "title": "CRT",
       "about": "An old tube screen: barrel curve, red/blue fringing, scanlines over an RGB aperture mask, glow and a dark edge. Animated: brightness flickers and a faint bar rolls down once per loop.",
       "animated": true,
@@ -152,6 +161,7 @@
     },
     {
       "id": "glitch",
+      "ink_only": false,
       "title": "Glitch",
       "about": "Horizontal bands of the image slip sideways, colour channels split, some blocks lose bits. Animated: the seed changes each frame.",
       "animated": true,
@@ -165,6 +175,7 @@
     },
     {
       "id": "pixel-sort",
+      "ink_only": false,
       "title": "Pixel Sort",
       "about": "Runs of pixels whose brightness lies between 'lower' and 'upper' are sorted along each row (or column), dark to light.",
       "params": [

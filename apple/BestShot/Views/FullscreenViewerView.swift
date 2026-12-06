@@ -19,6 +19,7 @@ struct FullscreenViewerView: View {
     /// The photo open in Anti-Crop, over the viewer.
     @State private var antiCrop: AntiCropRequest?
     @State private var multiCrop: AntiCropRequest?
+    @State private var looks: AntiCropRequest?
 
     private let slideshowInterval: TimeInterval = 3
 
@@ -63,6 +64,9 @@ struct FullscreenViewerView: View {
             .opacity(0)
         }
         .escapeScreen(escape)
+        .sheet(item: $looks) { request in
+            ToolSheet { LooksView(initial: request.url) }
+        }
         .sheet(item: $antiCrop) { request in
             ToolSheet { AntiCropView(initial: request.url) }
         }
@@ -133,6 +137,14 @@ struct FullscreenViewerView: View {
                     }
                     .accessibilityLabel("Multi Crop")
                     .help("Multi Crop")
+                    Button {
+                        slideshow = false
+                        looks = AntiCropRequest(url: item.fileURL)
+                    } label: {
+                        Image(systemName: "camera.filters").padding(10)
+                    }
+                    .accessibilityLabel("Looks")
+                    .help("Looks")
                 }
                 #endif
                 Button { withAnimation { showInfo.toggle() } } label: {

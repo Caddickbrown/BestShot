@@ -17,7 +17,7 @@ enum BestShotCommand: Equatable {
     // Places
     case go(MonitorSection)
     case project(UUID)
-    case joinVideos, antiCrop, glue, multiCrop
+    case joinVideos, antiCrop, glue, multiCrop, looks
     case allKeys
 
     // The photo on screen
@@ -878,6 +878,9 @@ struct BestShotCommandList: CommandList {
                         step: .run(.glue), synonyms: ["tools", "join photos", "combine", "collage", "stitch", "side by side"], onPhone: photoTools))
         rows.append(Row("go.multicrop", "Multi crop", detail: onMonitor ? "On the phone" : nil, symbol: "crop",
                         step: .run(.multiCrop), synonyms: ["tools", "scan", "split", "contact sheet", "extract photos"], onPhone: photoTools))
+        rows.append(Row("go.looks", "Looks", detail: onMonitor ? "On the phone" : nil, symbol: "camera.filters",
+                        step: .run(.looks), synonyms: ["tools", "effects", "filters", "dither", "halftone", "riso", "ascii", "crt", "glitch", "pixel sort", "print"],
+                        onPhone: photoTools))
         #endif
         if onMonitor {
             rows.append(Row("keys", "All keys", detail: "?", symbol: "keyboard", step: .run(.allKeys),

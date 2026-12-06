@@ -46,6 +46,7 @@ struct RootView: View {
         case antiCrop
         case glue
         case multiCrop
+        case looks
         case project(UUID)
     }
 
@@ -102,14 +103,18 @@ struct RootView: View {
                     .tag(SidebarSelection.glue)
                 MenuRow("Multi Crop", systemImage: "crop")
                     .tag(SidebarSelection.multiCrop)
+                MenuRow("Looks", systemImage: "camera.filters")
+                    .tag(SidebarSelection.looks)
             }
             #else
-            // On the Mac: Glue and Multi Crop on any files (Folders has them on its photos too).
+            // On the Mac: Glue, Multi Crop and Looks on any files (Folders has them on its photos too).
             MenuSection("Tools") {
                 MenuRow("Glue", systemImage: "rectangle.split.2x1.fill")
                     .tag(SidebarSelection.glue)
                 MenuRow("Multi Crop", systemImage: "crop")
                     .tag(SidebarSelection.multiCrop)
+                MenuRow("Looks", systemImage: "camera.filters")
+                    .tag(SidebarSelection.looks)
             }
             #endif
             MenuSection("Library") {
@@ -243,6 +248,13 @@ struct RootView: View {
                 // `BESTSHOT_FOLDER=<path>` opens Folders on that folder, for test runs.
                 if FolderHomeView.launchFolder != nil { selection = .folders }
                 #endif
+                #if DEBUG
+                // `BESTSHOT_LOOKS_DEMO=<preset>` opens Looks on a test photo, for screenshots.
+                if LooksDemo.request != nil {
+                    selection = .looks
+                    compactColumn = .detail
+                }
+                #endif
             }
     }
 
@@ -265,6 +277,7 @@ struct RootView: View {
         case .antiCrop: return .antiCrop
         case .glue: return .glue
         case .multiCrop: return .multiCrop
+        case .looks: return .looks
         case .project(let id): return .project(id)
         case nil: return .home
         }
@@ -289,6 +302,7 @@ struct RootView: View {
         case .antiCrop: selection = .antiCrop
         case .glue: selection = .glue
         case .multiCrop: selection = .multiCrop
+        case .looks: selection = .looks
         case .newProject(let name): createProject(name: name, description: "")
         case .renameProject(let id, let name):
             if let project = projects.first(where: { $0.uuid == id }) { _ = ProjectLibrary.rename(project, to: name, context: context) }
@@ -337,6 +351,8 @@ struct RootView: View {
             GlueView()
         case .multiCrop:
             MultiCropView()
+        case .looks:
+            LooksView()
         case .allMedia:
             AllMediaView()
         case .project(let id):

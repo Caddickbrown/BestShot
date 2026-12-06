@@ -102,7 +102,7 @@ struct MonitorSituation: Equatable {
     }
 
     var surface = Surface.list
-    enum Tool: Equatable { case glue, multiCrop }
+    enum Tool: Equatable { case glue, multiCrop, looks }
     /// Which editor, on `.tool`.
     var tool: Tool?
     /// Esc has somewhere to go.
@@ -209,6 +209,8 @@ enum MonitorKeymap {
                     hint("r ⇧R", "Turn"), hint("p", "Four corners"), hint("f", "Find"), hint("n", "New box"),
                     hint("space", "Leave out"), hint("#", "Renumber (then 1–9)"), hint("v", "Strip"), hint("l", "Use last crop"),
                     hint("⌫", "Remove"), hint("⌘Z", "Undo"), hint("↵", "Cut out"), hint("⇧↵", "Cut all"), hint("esc", "Back")]
+        case .looks:
+            return LooksKeymap.hints.map { hint($0.0, $0.1) }
         case nil:
             return []
         }

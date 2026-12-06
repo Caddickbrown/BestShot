@@ -13,11 +13,13 @@ final class ToolHolder {
     enum Open {
         case glue(GlueSession)
         case multiCrop(MultiCropSession)
+        case looks(LooksSession)
 
         var kind: MonitorSituation.Tool {
             switch self {
             case .glue: return .glue
             case .multiCrop: return .multiCrop
+            case .looks: return .looks
             }
         }
 
@@ -25,6 +27,7 @@ final class ToolHolder {
             switch self {
             case .glue(let s): return s
             case .multiCrop(let s): return s
+            case .looks(let s): return s
             }
         }
     }
@@ -56,6 +59,11 @@ final class ToolHolder {
             }
             guard let command = MultiCropKeymap.command(key: k.key, characters: k.characters, modifiers: k.modifiers)
             else { return false }
+            return s.perform(command)
+        case .looks(let s):
+            guard let command = LooksKeymap.command(key: k.key, characters: k.characters, modifiers: k.modifiers) else { return false }
+            // No key-up from the monitor: `\\` flips before and back.
+            if case .before = command { return s.perform(.before(!s.before)) }
             return s.perform(command)
         case nil:
             return false

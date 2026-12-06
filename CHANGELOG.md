@@ -4,6 +4,31 @@ What's changed in BestShot, newest first, in plain English. The same text goes
 in the GitHub release and the App Store's "What's New", and the newest entry
 shows once on the device after an update.
 
+## Unreleased — Looks (6 December 2026)
+
+### Looks (iPhone, iPad, Mac)
+- A new tool under Tools: give a photo a printed or on-screen look. Ten
+  effects: Dither, Halftone, Risograph, Photocopy, Etching, Dot Matrix,
+  ASCII, CRT, Glitch and Pixel Sort, each with a few settings and its own
+  ink and paper colours.
+- Stack them: add layers, turn them on and off, move them up and down,
+  remove them, and set how strongly each shows. The preview changes as the
+  sliders move. Undo and Redo (⌘Z, ⇧⌘Z) step back through every change.
+- Presets: eight to start with (Zine, Riso poster, Terminal, Game Boy,
+  Engraving, VHS, Sorted, Lamp sign), and your own saved by name. Copy a
+  preset as text to use it in Lokai, which has the same effects.
+- Copy (⌘C), Share, or Save to Photos (↵) as a new full-size PNG. The
+  original is never changed.
+- CRT and Glitch move: save, copy or share a one-second looping GIF, or
+  save an MP4.
+- Ink only (follows the theme), for two-colour looks: the paper becomes
+  see-through, and Quire draws the ink in its text colour, so a picture
+  swaps with light and dark.
+- Keys: Tab picks the next layer, ↑ ↓ the setting and ← → change it, 1–0
+  add an effect, E turns a layer on or off, P steps through presets, \
+  shows the photo before. It works on the monitor too.
+- Open a project photo in Looks from the viewer.
+
 ## Unreleased — Cut in place (24 November 2026)
 
 ### Anti-Crop

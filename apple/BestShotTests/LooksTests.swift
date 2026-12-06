@@ -369,8 +369,8 @@ final class LooksTests: XCTestCase {
             XCTAssertTrue(colours(keyed).isSubset(of: [[0, 0, 0, 0], [0, 0, 0, 255], [255, 0, 0, 255]]), "key colours: \(colours(keyed))")
         }
         let png = try LookExport.keysPNG(try LookRenderer.shared.render(small, layers: [try twoInk(["spot_tone": .text("dark")])]))
+        XCTAssertTrue(LookExport.pngIsInk(png), "Quire's quire-ink=1 marker, as Ink only writes it")
         XCTAssertTrue(LookExport.pngHasText(png, "quire-keys"))
-        XCTAssertFalse(LookExport.pngIsInk(png))
         XCTAssertEqual(LookExport.fileName(stem: "Beach", look: "Black and red", kind: .png, inkOnly: false, keys: true), "Beach-black-and-red.keys.png")
         // misregistration moves the spot layer
         let a = try LookRenderer.shared.render(small, layers: [try twoInk(["spot_tone": .text("dark"), "spot_threshold": .number(60), "misregistration": .number(0)])])
@@ -417,7 +417,7 @@ final class LooksTests: XCTestCase {
             let src = try XCTUnwrap(CGImageSourceCreateWithData(gif as CFData, nil))
             XCTAssertEqual(CGImageSourceGetCount(src), 16, "\(motion): every frame")
             XCTAssertEqual(Array(gif[13..<25]), [255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 0, 0], "palette: clear, black, red (and black padding)")
-            XCTAssertTrue(LookExport.gifIsInk(gif) == false && String(decoding: gif, as: UTF8.self).contains("quire-keys=1"))
+            XCTAssertTrue(LookExport.gifIsInk(gif), "Quire's quire-ink=1 comment, as Ink only writes it")
             for i in [0, 7, 15] {
                 let frame = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, i, nil))
                 XCTAssertEqual(frame.width, 160); XCTAssertEqual(frame.height, 120)

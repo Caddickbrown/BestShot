@@ -58,10 +58,11 @@ enum LookExport {
     /// Two Ink's key colours (black ink, red spot), which Quire maps to its ink and accent.
     static let keysKeyword = "quire-keys"
 
-    /// A key-colour PNG: paper transparent, only #000000 and #FF0000, marked quire-keys=1.
+    /// A key-colour PNG: paper transparent, only #000000 and #FF0000, with Ink only's quire-ink=1 marker (Quire
+    /// then draws black and grey in its ink and pure red in its accent) and quire-keys=1 as well.
     static func keysPNG(_ image: CGImage) throws -> Data {
         guard let keyed = LookTwoInk.keyImage(image) else { throw LookRenderError.unreadable }
-        return markPNG(try png(keyed, inkOnly: false), keyword: keysKeyword)
+        return markPNG(try png(keyed, inkOnly: true), keyword: keysKeyword)
     }
 
     /// Adds a tEXt chunk `quire-ink` (or another keyword) = `1` before IEND.

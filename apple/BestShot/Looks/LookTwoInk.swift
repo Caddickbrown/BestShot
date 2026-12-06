@@ -217,7 +217,7 @@ enum LookTwoInk {
 }
 
 /// A GIF of key-colour frames with a palette of exactly transparent, #000000 and #FF0000 (padded with black to the
-/// four entries a GIF needs), looping, each frame replacing the last, with a quire-keys=1 comment. ImageIO's GIF
+/// four entries a GIF needs), looping, each frame replacing the last, with Ink only's quire-ink=1 comment. ImageIO's GIF
 /// writer picks its own palette, so this writes the file itself (LZW, as GIF89a).
 enum LookKeyGIF {
     static func make(_ frames: [CGImage], delay: Double) -> Data {
@@ -245,10 +245,8 @@ enum LookKeyGIF {
             }
             out.append(0)
         }
-        let comment = Array("quire-keys=1".utf8)
-        out.append(contentsOf: [0x21, 0xFE, UInt8(comment.count)] + comment + [0])
         out.append(0x3B)
-        return out
+        return LookExport.markGIF(out)
     }
 
     /// 0 transparent, 1 black, 2 red.

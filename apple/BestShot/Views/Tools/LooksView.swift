@@ -153,6 +153,8 @@ struct LooksView: View {
             exportSection
         }
         .tableForm()
+        // On the Mac a Form defaults to two columns, which squeezed the sliders.
+        .formStyle(.grouped)
         .scrollDismissesKeyboard(.interactively)
     }
 
@@ -593,6 +595,8 @@ struct LooksPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.pill)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
             .foregroundStyle(Theme.table.accentInk)

@@ -191,7 +191,7 @@ struct RootView: View {
             .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
             .task {
                 // Once after an update; never under XCTest.
-                if WhatsNew.unseen && NSClassFromString("XCTestCase") == nil { showingWhatsNew = true }
+                if WhatsNew.unseen && NSClassFromString("XCTestCase") == nil && !Self.screenshotRun { showingWhatsNew = true }
             }
             .sheet(item: $renaming) { project in
                 TextPromptSheet(title: "Rename Project", placeholder: "Name", action: "Rename", text: $newName) {
@@ -264,6 +264,15 @@ struct RootView: View {
         case .project, nil: return false
         default: return true
         }
+    }
+
+    /// A screenshot run (a demo screen opened at launch): no What's New over it.
+    private static var screenshotRun: Bool {
+        #if DEBUG
+        return LooksDemo.request != nil
+        #else
+        return false
+        #endif
     }
 
     private static func place(_ selection: SidebarSelection?) -> AppCommands.Place {

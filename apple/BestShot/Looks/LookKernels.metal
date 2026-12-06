@@ -264,6 +264,22 @@ float4 looksGlitch(sampler src, float2 size, float amount, float block, float sp
     return float4(col, 1.0);
 }
 
+/// Levels (the spec's `levels`): luminance through black and white points
+/// (0...1, gap already kept) and a midtones power; colour follows, hue kept.
+float4 looksLevels(sample_t s, float black, float white, float midtones) {
+    float3 c = clamp(s.rgb, 0.0, 1.0);
+    float l = luma(c);
+    float t = clamp((l - black) / max(white - black, 1e-6), 0.0, 1.0);
+    float n = pow(t, 1.0 / max(midtones, 0.01));
+    float3 o;
+    if (n >= l) {
+        o = c + (1.0 - c) * (l < 1.0 ? (n - l) / (1.0 - l) : 0.0);
+    } else {
+        o = c * (l > 0.0 ? n / l : 0.0);
+    }
+    return float4(o, s.a);
+}
+
 /// One layer's opacity: its output over its input.
 float4 looksMix(sample_t below, sample_t above, float amount) {
     return mix(below, above, amount);

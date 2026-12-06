@@ -11,7 +11,9 @@
       "int": "A whole number.",
       "choice": "One of the listed option ids.",
       "bool": "true or false.",
-      "color": "sRGB hex, #RRGGBB."
+      "color": "sRGB hex, #RRGGBB.",
+      "level": "A tone from 0 (black) to 100 (white): luminance x 100.",
+      "gamma": "A midtone power: 1 leaves tones alone, above 1 lightens the midtones, below 1 darkens them."
     },
     "stacking": "Layers run top to bottom in list order: each layer's input is the output of the layer above it (the first gets the photo). A layer's opacity mixes its output with its input (normal blend). A layer with enabled false is skipped.",
     "luminance": "Rec. 709: 0.2126 R + 0.7152 G + 0.0722 B, on sRGB values 0...1.",
@@ -19,6 +21,7 @@
     "animation": "Effects with animated true change with time t (0 <= t < 1 over one loop). Animated export is a short loop: 12 frames at 12 fps (1 s), long side at most 1080 px, GIF (loops forever) or MP4 (H.264). A still render uses t = 0.",
     "randomness": "Noise is a hash of pixel position (in refpx, so it scales with the image) and the layer's seed, so a render is repeatable. Exact noise patterns need not match between apps.",
     "ink_only": "Effects with ink_only true are two-colour (ink and paper) and can be exported as Ink only (follows the theme): coverage of ink becomes alpha (ink opaque, paper fully transparent), colour black. Still: PNG with a tEXt chunk, keyword quire-ink, value 1. Animated: GIF with a comment extension quire-ink=1 (1-bit alpha). File names end .ink.png / .ink.gif as a fallback marker. Quire draws such images tinted with its text colour. Offered when the last enabled layer is ink_only; its ink and paper decide the coverage: alpha = clamp(dot(pixel - paper, ink - paper) / |ink - paper|^2, 0, 1), or 1 - luminance when ink and paper are the same or when Dither uses a palette other than ink-paper / ink-paper-4.",
+    "levels": "Effects with levels true take the three parameters under 'levels' below (alongside their own), applied to the layer's input before anything else, see 'levels'.",
     "unknown_values": "An app reading a preset fills missing parameters with defaults, clamps values to the range, and skips a layer whose effect it doesn't know (keeping it in the preset when saving)."
   },
   "layer_fields": {
@@ -27,9 +30,19 @@
     "opacity": { "type": "unit", "default": 1.0 },
     "params": { "type": "object", "about": "Parameter id to value, numbers for numeric types, strings for choice and color, true/false for bool." }
   },
+  "levels": {
+    "about": "Levels (Dan, 6 Dec 2026): shapes the layer's input before it is dithered, screened or thresholded, so both ends of the tonal range can be limited. b = black_point / 100, w = white_point / 100. If w - b < min_gap / 100, w becomes b + min_gap / 100, or when that passes 1, w = 1 and b = 1 - min_gap / 100. For each pixel, L = luminance; t = clamp((L - b) / (w - b), 0, 1); L' = t ^ (1 / midtones). So L <= b gives 0 (full ink) and L >= w gives 1 (paper, no dots). Colour is moved to the new luminance, keeping its hue: when L' >= L, rgb' = rgb + (1 - rgb) * (L' - L) / (1 - L); otherwise rgb' = rgb * L' / L. At the defaults (0, 100, 1) nothing changes, so looks saved before levels existed draw exactly as they did.",
+    "min_gap": 1,
+    "params": [
+      { "id": "black_point", "title": "Black point", "type": "level", "min": 0, "max": 100, "step": 1, "default": 0, "about": "Tones at or below this print as full ink." },
+      { "id": "white_point", "title": "White point", "type": "level", "min": 0, "max": 100, "step": 1, "default": 100, "about": "Tones at or above this are paper, with no dots." },
+      { "id": "midtones", "title": "Midtones", "type": "gamma", "min": 0.25, "max": 4, "step": 0.05, "default": 1, "about": "Above 1 lightens the middle tones, below 1 darkens them." }
+    ]
+  },
   "effects": [
     {
       "id": "dither",
+      "levels": true,
       "ink_only": true,
       "title": "Dither",
       "about": "Few-colour image with dithered tones. Error diffusion or an ordered (Bayer 8x8) pattern, on cells of 'pixel' size.",
@@ -46,6 +59,7 @@
     },
     {
       "id": "halftone",
+      "levels": true,
       "ink_only": true,
       "title": "Halftone",
       "about": "Printed screen: a rotated grid of dots or lines whose size follows darkness. Colour mode uses four CMYK screens: cyan at angle - 30, magenta at angle + 30, yellow at angle - 45 and black at angle (15, 75, 0 and 45 degrees at the default 45), multiplied on the paper.",
@@ -62,6 +76,7 @@
     },
     {
       "id": "risograph",
+      "levels": true,
       "ink_only": false,
       "title": "Risograph",
       "about": "Two or three spot inks printed with grain and slight misregistration. Each ink's density is the photo's darkness projected onto that ink's absorbance (1 - ink colour); layers multiply on the paper.",
@@ -80,6 +95,7 @@
     },
     {
       "id": "photocopy",
+      "levels": true,
       "ink_only": true,
       "title": "Photocopy",
       "about": "Hard-contrast toner copy with speckle and roller streaks.",
@@ -96,6 +112,7 @@
     },
     {
       "id": "etching",
+      "levels": true,
       "ink_only": true,
       "title": "Etching",
       "about": "Engraved hatching: up to four sets of parallel lines, each set starting at a darker tone and turned a further 45 degrees.",
@@ -112,6 +129,7 @@
     },
     {
       "id": "dot-matrix",
+      "levels": true,
       "ink_only": true,
       "title": "Dot Matrix",
       "about": "A grid of round lamps (an LED sign or dot display): each lamp's brightness is the cell's luminance in 'levels' steps; paper is the unlit background.",
@@ -128,6 +146,7 @@
     },
     {
       "id": "ascii",
+      "levels": true,
       "ink_only": true,
       "title": "ASCII",
       "about": "The photo drawn in monospace characters, one per cell (cells are 0.6 as wide as tall). Characters run from lightest to densest; with ink on paper the densest goes where the photo is darkest.",

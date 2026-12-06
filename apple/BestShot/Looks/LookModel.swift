@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // Looks: print and screen effects stacked as layers over a photo. The effect
@@ -8,8 +9,39 @@ import Foundation
 /// The shared spec, as bundled.
 struct LookSpec: Decodable {
     let version: Int
-    let effects: [LookEffect]
+    var effects: [LookEffect]
     let built_in_presets: [LookPreset]
+    /// Levels (black point, white point, midtones), taken by effects marked `levels`.
+    var levels: LookLevelsSpec? = nil
+
+    init(version: Int, effects: [LookEffect], built_in_presets: [LookPreset], levels: LookLevelsSpec? = nil) {
+        self.version = version
+        self.effects = effects
+        self.built_in_presets = built_in_presets
+        self.levels = levels
+        mergeLevels()
+    }
+
+    enum CodingKeys: String, CodingKey { case version, effects, built_in_presets, levels }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        effects = try c.decode([LookEffect].self, forKey: .effects)
+        built_in_presets = try c.decodeIfPresent([LookPreset].self, forKey: .built_in_presets) ?? []
+        levels = try c.decodeIfPresent(LookLevelsSpec.self, forKey: .levels)
+        mergeLevels()
+    }
+
+    /// The levels parameters join the end of each levels effect's own, so
+    /// defaults, clamping, presets and Reset treat them like any other.
+    private mutating func mergeLevels() {
+        guard let levels else { return }
+        for i in effects.indices where effects[i].hasLevels {
+            let own = Set(effects[i].params.map(\.id))
+            effects[i].params += levels.params.filter { !own.contains($0.id) }
+        }
+    }
 
     func effect(_ id: String) -> LookEffect? { effects.first { $0.id == id } }
 
@@ -33,11 +65,16 @@ struct LookEffect: Decodable, Identifiable, Equatable {
     var animated: Bool? = nil
     /// Two-colour (ink and paper): can be exported as Ink only.
     var ink_only: Bool? = nil
-    let params: [LookParam]
+    /// Takes the shared levels step (black point, white point, midtones) first.
+    var levels: Bool? = nil
+    var params: [LookParam]
     let colors: [LookColour]
 
     var isAnimated: Bool { animated ?? false }
     var isInkOnly: Bool { ink_only ?? false }
+    var hasLevels: Bool { levels ?? false }
+    /// The effect's own parameters, without the levels ones.
+    var ownParams: [LookParam] { params.filter { !LookLevels.ids.contains($0.id) } }
 
     /// A new layer of this effect with every value at its default.
     func layer() -> LookLayer {
@@ -95,6 +132,7 @@ struct LookParam: Decodable, Identifiable, Equatable {
             case "int": return "\(Int(n.rounded()))"
             case "deg": return "\(Int(n.rounded()))°"
             case "refpx": return n == n.rounded() ? "\(Int(n)) px" : String(format: "%.1f px", n)
+            case "level": return "\(Int(n.rounded()))"
             default: return String(format: "%.2f", n)
             }
         }
@@ -198,6 +236,91 @@ struct LookLayer: Codable, Equatable, Identifiable {
     }
     func flag(_ key: String) -> Bool {
         params[key]?.flag ?? LookSpec.shared.effect(effect)?.params.first { $0.id == key }?.defaultValue.flag ?? false
+    }
+}
+
+/// The spec's `levels` block.
+struct LookLevelsSpec: Decodable, Equatable {
+    var min_gap: Double? = nil
+    let params: [LookParam]
+}
+
+/// Levels: the layer's input shaped before it's dithered, screened or
+/// thresholded (docs/looks-spec.json, `levels`). Tones at or below the black
+/// point become full ink, at or above the white point paper, stretched
+/// linearly between and bent by the midtones power. Colour moves to the new
+/// luminance keeping its hue. The defaults change nothing.
+enum LookLevels {
+    static let ids: Set<String> = ["black_point", "white_point", "midtones"]
+    static let defaultBlack = 0.0, defaultWhite = 100.0, defaultMidtones = 1.0
+    /// Smallest gap kept between the points, in 0...100.
+    static var minGap: Double { LookSpec.shared.levels?.min_gap ?? 1 }
+
+    /// The two points as 0...1, clamped, with at least `gap` (0...100) between them.
+    static func points(black: Double, white: Double, gap: Double = minGap) -> (black: Double, white: Double) {
+        let g = min(max(gap, 0.01), 100) / 100
+        var b = min(max(black.isFinite ? black : defaultBlack, 0), 100) / 100
+        var w = min(max(white.isFinite ? white : defaultWhite, 0), 100) / 100
+        if w - b < g {
+            w = b + g
+            if w > 1 { w = 1; b = 1 - g }
+        }
+        return (b, w)
+    }
+
+    /// A luminance through the levels (points as 0...1 from `points`).
+    static func tone(_ l: Double, black b: Double, white w: Double, midtones: Double) -> Double {
+        let t = min(max((l - b) / max(w - b, 1e-6), 0), 1)
+        let gamma = midtones.isFinite && midtones > 0 ? midtones : 1
+        return gamma == 1 ? t : pow(t, 1 / gamma)
+    }
+
+    /// A colour (sRGB 0...1) moved to its new luminance, hue kept.
+    static func colour(_ r: Double, _ g: Double, _ bl: Double, black b: Double, white w: Double, midtones: Double) -> (Double, Double, Double) {
+        let l = 0.2126 * r + 0.7152 * g + 0.0722 * bl
+        let n = tone(l, black: b, white: w, midtones: midtones)
+        if n >= l {
+            let k = l < 1 ? (n - l) / (1 - l) : 0
+            return (r + (1 - r) * k, g + (1 - g) * k, bl + (1 - bl) * k)
+        }
+        let k = l > 0 ? n / l : 0
+        return (r * k, g * k, bl * k)
+    }
+
+    /// The layer's levels as (black, white, midtones) with the points 0...1,
+    /// or nil when its effect has none or they're at the defaults.
+    static func of(_ layer: LookLayer, spec: LookSpec = .shared) -> (black: Double, white: Double, midtones: Double)? {
+        guard spec.effect(layer.effect)?.hasLevels == true else { return nil }
+        let black = layer.params["black_point"]?.number ?? defaultBlack
+        let white = layer.params["white_point"]?.number ?? defaultWhite
+        let mid = layer.params["midtones"]?.number ?? defaultMidtones
+        if black <= 0, white >= 100, abs(mid - 1) < 1e-9 { return nil }
+        let p = points(black: black, white: white)
+        return (p.black, p.white, mid > 0 ? mid : 1)
+    }
+
+    /// Share of pixels in each of `bins` luminance bins (sum 1), from a small copy.
+    static func histogram(_ image: CGImage, bins: Int = 64) -> [Double] {
+        let side = 160
+        let scale = Double(side) / Double(max(image.width, image.height, 1))
+        let w = max(1, Int(Double(image.width) * min(scale, 1))), h = max(1, Int(Double(image.height) * min(scale, 1)))
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        var counts = [Double](repeating: 0, count: max(bins, 1))
+        guard drawn else { return counts }
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let l = (0.2126 * Double(pixels[i]) + 0.7152 * Double(pixels[i + 1]) + 0.0722 * Double(pixels[i + 2])) / 255
+            counts[min(counts.count - 1, Int(l * Double(counts.count)))] += 1
+        }
+        let total = counts.reduce(0, +)
+        return total > 0 ? counts.map { $0 / total } : counts
     }
 }
 

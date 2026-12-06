@@ -163,6 +163,146 @@ final class LooksTests: XCTestCase {
         XCTAssertTrue(alphas.isSubset(of: [0, 255]), "dither ink only is a clean mask: \(alphas)")
     }
 
+    // MARK: Levels
+
+    func testLevelsDefaultsChangeNothing() throws {
+        let p = LookLevels.points(black: 0, white: 100)
+        XCTAssertEqual(p.black, 0)
+        XCTAssertEqual(p.white, 1)
+        for l in stride(from: 0.0, through: 1.0, by: 0.05) {
+            XCTAssertEqual(LookLevels.tone(l, black: 0, white: 1, midtones: 1), l, accuracy: 1e-12)
+        }
+        let c = LookLevels.colour(0.8, 0.3, 0.1, black: 0, white: 1, midtones: 1)
+        XCTAssertEqual(c.0, 0.8, accuracy: 1e-12); XCTAssertEqual(c.1, 0.3, accuracy: 1e-12); XCTAssertEqual(c.2, 0.1, accuracy: 1e-12)
+        // A layer at its defaults, or saved before levels existed, has no levels step at all.
+        let fresh = try XCTUnwrap(spec.effect("halftone")).layer()
+        XCTAssertNil(LookLevels.of(fresh))
+        let old = try JSONDecoder().decode(LookPreset.self, from: Data(#"{"name":"Old","layers":[{"effect":"halftone","params":{"cell":9}}]}"#.utf8))
+        let fitted = try XCTUnwrap(old.fittedLayers.first)
+        XCTAssertEqual(fitted.params["black_point"], .number(0))
+        XCTAssertEqual(fitted.params["white_point"], .number(100))
+        XCTAssertEqual(fitted.params["midtones"], .number(1))
+        XCTAssertNil(LookLevels.of(fitted))
+    }
+
+    func testLevelsStretchBetweenThePointsAndClampOutside() {
+        let p = LookLevels.points(black: 20, white: 80)
+        XCTAssertEqual(LookLevels.tone(0.1, black: p.black, white: p.white, midtones: 1), 0)
+        XCTAssertEqual(LookLevels.tone(0.2, black: p.black, white: p.white, midtones: 1), 0, "at the black point: full ink")
+        XCTAssertEqual(LookLevels.tone(0.5, black: p.black, white: p.white, midtones: 1), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(LookLevels.tone(0.8, black: p.black, white: p.white, midtones: 1), 1, "at the white point: paper")
+        XCTAssertEqual(LookLevels.tone(0.95, black: p.black, white: p.white, midtones: 1), 1)
+        // Out-of-range points are clamped to 0...100.
+        let wide = LookLevels.points(black: -30, white: 250)
+        XCTAssertEqual(wide.black, 0); XCTAssertEqual(wide.white, 1)
+        // Midtones bend the middle, never the ends.
+        XCTAssertGreaterThan(LookLevels.tone(0.5, black: 0, white: 1, midtones: 2), 0.5)
+        XCTAssertLessThan(LookLevels.tone(0.5, black: 0, white: 1, midtones: 0.5), 0.5)
+        XCTAssertEqual(LookLevels.tone(1, black: 0, white: 1, midtones: 3), 1)
+        XCTAssertEqual(LookLevels.tone(0, black: 0, white: 1, midtones: 3), 0)
+        // The parameters clamp like any other.
+        let param = spec.effect("dither")!.params.first { $0.id == "white_point" }!
+        XCTAssertEqual(param.fitted(.number(140)), .number(100))
+    }
+
+    func testLevelsKeepAGapWhenBlackPassesWhite() {
+        let crossed = LookLevels.points(black: 80, white: 40)
+        XCTAssertEqual(crossed.black, 0.8, accuracy: 1e-12)
+        XCTAssertEqual(crossed.white, 0.81, accuracy: 1e-12)
+        let top = LookLevels.points(black: 100, white: 100)
+        XCTAssertEqual(top.black, 0.99, accuracy: 1e-12)
+        XCTAssertEqual(top.white, 1, accuracy: 1e-12)
+        let bottom = LookLevels.points(black: 0, white: 0)
+        XCTAssertEqual(bottom.white - bottom.black, 0.01, accuracy: 1e-12)
+        // A hard threshold, but still a working one: no division by zero.
+        XCTAssertEqual(LookLevels.tone(0.79, black: crossed.black, white: crossed.white, midtones: 1), 0)
+        XCTAssertEqual(LookLevels.tone(0.82, black: crossed.black, white: crossed.white, midtones: 1), 1)
+    }
+
+    func testLevelsMoveColourToTheNewLuminanceKeepingHue() {
+        func luma(_ c: (Double, Double, Double)) -> Double { 0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2 }
+        let p = LookLevels.points(black: 10, white: 60)
+        for c in [(0.8, 0.3, 0.1), (0.2, 0.5, 0.9), (0.05, 0.05, 0.3)] {
+            let target = LookLevels.tone(luma(c), black: p.black, white: p.white, midtones: 1)
+            let out = LookLevels.colour(c.0, c.1, c.2, black: p.black, white: p.white, midtones: 1)
+            XCTAssertEqual(luma(out), target, accuracy: 1e-9)
+            for v in [out.0, out.1, out.2] { XCTAssertTrue((0...1).contains(v)) }
+        }
+        let q = LookLevels.points(black: 10, white: 90)
+        let red = LookLevels.colour(0.8, 0.2, 0.2, black: q.black, white: q.white, midtones: 1)
+        XCTAssertGreaterThan(red.0, red.1, "still reddish")
+    }
+
+    func testOnlyScreeningEffectsHaveLevels() {
+        let withLevels = Set(spec.effects.filter(\.hasLevels).map(\.id))
+        XCTAssertEqual(withLevels, ["dither", "halftone", "risograph", "photocopy", "etching", "dot-matrix", "ascii"])
+        for e in spec.effects {
+            let ids = Set(e.params.map(\.id))
+            XCTAssertEqual(LookLevels.ids.isSubset(of: ids), e.hasLevels, e.id)
+            XCTAssertEqual(e.ownParams.count, e.params.count - (e.hasLevels ? 3 : 0), e.id)
+        }
+    }
+
+    func testLevelsChangeTheRender() throws {
+        try XCTSkipUnless(LookKernels.available)
+        let ramp = try greyRamp(200, 60)
+        // Halftone: with the white point at 50, the light half is bare paper.
+        let plain = try XCTUnwrap(spec.effect("halftone")).layer()
+        var white = plain
+        white.params["white_point"] = .number(50)
+        let a = try LookRenderer.shared.render(ramp, layers: [plain])
+        let b = try LookRenderer.shared.render(ramp, layers: [white])
+        let paper = [UInt8(0xF6), 0xF2, 0xE8]
+        var dotsBefore = 0, dotsAfter = 0, differ = 0
+        for y in stride(from: 2, to: 60, by: 2) {
+            for x in stride(from: 130, to: 196, by: 2) {
+                if Array(pixel(a, x, y).prefix(3)) != paper { dotsBefore += 1 }
+                if Array(pixel(b, x, y).prefix(3)) != paper { dotsAfter += 1 }
+            }
+            for x in stride(from: 0, to: 200, by: 3) where pixel(a, x, y) != pixel(b, x, y) { differ += 1 }
+        }
+        XCTAssertGreaterThan(dotsBefore, 20, "the light half has dots at the defaults")
+        XCTAssertEqual(dotsAfter, 0, "at or above the white point: paper, no dots")
+        XCTAssertGreaterThan(differ, 100)
+        // Dither: with the black point at 50, the dark half is solid ink.
+        var dither = try XCTUnwrap(spec.effect("dither")).layer()
+        dither.params["pixel"] = .number(1)
+        dither.params["black_point"] = .number(50)
+        let d = try LookRenderer.shared.render(ramp, layers: [dither])
+        let ink = [UInt8(0x1B), 0x1B, 0x1F]
+        for y in stride(from: 2, to: 60, by: 3) {
+            for x in stride(from: 0, to: 90, by: 3) { XCTAssertEqual(Array(pixel(d, x, y).prefix(3)), ink, "(\(x), \(y))") }
+        }
+        // The defaults written out draw exactly as a layer without them.
+        var explicit = plain
+        explicit.params["black_point"] = .number(0)
+        explicit.params["white_point"] = .number(100)
+        explicit.params["midtones"] = .number(1)
+        var bare = plain
+        for id in LookLevels.ids { bare.params[id] = nil }
+        let e1 = try LookRenderer.shared.render(ramp, layers: [explicit]), e2 = try LookRenderer.shared.render(ramp, layers: [bare])
+        for x in stride(from: 0, to: 200, by: 5) { XCTAssertEqual(pixel(e1, x, 30), pixel(e2, x, 30)) }
+    }
+
+    func testHistogramSumsToOne() throws {
+        let h = LookLevels.histogram(try greyRamp(200, 60))
+        XCTAssertEqual(h.count, 64)
+        XCTAssertEqual(h.reduce(0, +), 1, accuracy: 1e-9)
+        XCTAssertGreaterThan(h.filter { $0 > 0 }.count, 50, "a ramp fills most bins")
+    }
+
+    /// Black on the left to white on the right.
+    private func greyRamp(_ w: Int, _ h: Int) throws -> CGImage {
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        for x in 0..<w {
+            let v = Double(x) / Double(w - 1)
+            ctx.setFillColor(CGColor(srgbRed: v, green: v, blue: v, alpha: 1))
+            ctx.fill(CGRect(x: x, y: 0, width: 1, height: h))
+        }
+        return try XCTUnwrap(ctx.makeImage())
+    }
+
     // MARK: Files
 
     func testInkPNGCarriesTheMarkerAndStillDecodes() throws {
@@ -264,7 +404,10 @@ final class LooksTests: XCTestCase {
         session.focusedParam = 2
         session.adjust(1)
         XCTAssertEqual(session.layers[0].text("shape"), "line")
-        session.focusedParam = 4 // past the parameters: opacity
+        session.focusedParam = 4 // after the effect's own: the levels
+        session.adjust(10)
+        XCTAssertEqual(session.layers[0].number("black_point"), 10)
+        session.focusedParam = session.keyParams.count // past the parameters: opacity
         session.adjust(-2)
         XCTAssertEqual(session.layers[0].opacity, 0.9, accuracy: 0.001)
     }

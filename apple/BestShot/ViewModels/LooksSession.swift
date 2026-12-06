@@ -18,6 +18,8 @@ final class LooksSession {
   /// The photo at preview size, and the stack drawn over it.
   private(set) var base: CGImage?
   private(set) var rendered: CGImage?
+  /// The photo's tones (64 luminance bins), drawn under the levels sliders.
+  private(set) var histogram: [Double] = []
 
   var layers: [LookLayer] = [] {
     didSet { if layers != oldValue { scheduleRender() } }
@@ -27,6 +29,8 @@ final class LooksSession {
   var focusedParam = 0
   var before = false
   var history = EditHistory<[LookLayer]>()
+  /// A row of the panel to scroll to (screenshot runs).
+  var scrollTarget: String?
   /// The ink-only export option, where the look allows it.
   var inkOnly = false
 
@@ -64,18 +68,19 @@ final class LooksSession {
     work = Task {
       defer { busy = false }
       do {
-        let (copy, preview, size) = try await Task.detached(priority: .userInitiated) { () throws -> (URL, CGImage, CGSize) in
+        let (copy, preview, size, tones) = try await Task.detached(priority: .userInitiated) { () throws -> (URL, CGImage, CGSize, [Double]) in
           defer { if removeAfter { ToolPickedFile.remove(url) } }
           let copy = try Self.keep(url)
           let preview = try LookRenderer.shared.load(copy, maxSide: Self.previewSide)
           let size = Self.pixelSize(copy) ?? CGSize(width: preview.width, height: preview.height)
-          return (copy, preview, size)
+          return (copy, preview, size, LookLevels.histogram(preview))
         }.value
         try Task.checkCancellation()
         self.name = name ?? url.deletingPathExtension().lastPathComponent
         sourceURL = copy
         pixelSize = size
         base = preview
+        histogram = tones
         rendered = nil
         made = nil
         notice = nil

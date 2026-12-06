@@ -144,6 +144,17 @@ struct LooksView: View {
     }
 
     private var panel: some View {
+        ScrollViewReader { proxy in
+            form
+                .onChange(of: session.scrollTarget) { _, target in
+                    guard let target else { return }
+                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                    session.scrollTarget = nil
+                }
+        }
+    }
+
+    private var form: some View {
         Form {
             layersSection
             if let i = session.selected, session.layers.indices.contains(i), let effect = session.selectedEffect {
@@ -234,9 +245,18 @@ struct LooksView: View {
 
     private func settingsSection(_ i: Int, _ effect: LookEffect) -> some View {
         let layer = session.layers[i]
+        let indexed = Array(effect.params.enumerated())
+        let own = indexed.filter { !LookLevels.ids.contains($0.element.id) }
+        let levels = indexed.filter { LookLevels.ids.contains($0.element.id) }
         return TableSection(title: effect.title) {
-            ForEach(Array(effect.params.enumerated()), id: \.element.id) { n, p in
+            ForEach(own, id: \.element.id) { n, p in
                 paramRow(i, layer, p, focused: session.focusedParam == n)
+            }
+            if effect.hasLevels && !levels.isEmpty {
+                levelsHeader(layer)
+                ForEach(levels, id: \.element.id) { n, p in
+                    paramRow(i, layer, p, focused: session.focusedParam == n)
+                }
             }
             ForEach(effect.colors) { c in colourRow(i, layer, c) }
             opacityRow(i, layer, focused: session.focusedParam >= effect.params.count)
@@ -287,6 +307,28 @@ struct LooksView: View {
                 .accessibilityValue(p.describe(value))
             }
         }
+    }
+
+    /// Levels: a heading and the photo's tones with the two points marked.
+    private func levelsHeader(_ layer: LookLayer) -> some View {
+        let black = layer.params["black_point"]?.number ?? LookLevels.defaultBlack
+        let white = layer.params["white_point"]?.number ?? LookLevels.defaultWhite
+        let p = LookLevels.points(black: black, white: white)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Levels").font(.row)
+                Spacer()
+                Text("Shapes the tones before the effect").font(.small).foregroundStyle(Theme.table.muted)
+            }
+            LooksTonalStrip(histogram: session.histogram, black: p.black, white: p.white,
+                            midtones: layer.params["midtones"]?.number ?? 1)
+                .frame(height: 46)
+        }
+        .padding(.vertical, 4)
+        .id("looks.levels")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Levels")
+        .accessibilityValue("Black point \(Int((p.black * 100).rounded())), white point \(Int((p.white * 100).rounded()))")
     }
 
     private func rowLabel(_ title: String, focused: Bool) -> some View {
@@ -581,6 +623,52 @@ struct LookShareFile: Transferable {
     }
 }
 
+/// The photo's tones as a small histogram over a black-to-white strip, with
+/// the black and white points marked and the tones they clip shaded.
+struct LooksTonalStrip: View {
+    var histogram: [Double]
+    var black: Double
+    var white: Double
+    var midtones: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            let barsH = size.height - 12
+            let peak = max(histogram.max() ?? 0, 1e-6)
+            if !histogram.isEmpty {
+                let w = size.width / CGFloat(histogram.count)
+                var bars = Path()
+                for (k, v) in histogram.enumerated() {
+                    // Square root keeps a few big bins from flattening the rest.
+                    let h = CGFloat((v / peak).squareRoot()) * barsH
+                    bars.addRect(CGRect(x: CGFloat(k) * w, y: barsH - h, width: max(w - 0.5, 0.5), height: h))
+                }
+                ctx.fill(bars, with: .color(Theme.table.muted.opacity(0.55)))
+            }
+            // The strip shows what each input tone becomes.
+            let strip = CGRect(x: 0, y: barsH + 3, width: size.width, height: 9)
+            let stops = (0...16).map { k -> Gradient.Stop in
+                let v = LookLevels.tone(Double(k) / 16, black: black, white: white, midtones: midtones)
+                return .init(color: Color(.sRGB, white: v, opacity: 1), location: CGFloat(k) / 16)
+            }
+            ctx.fill(Path(roundedRect: strip, cornerRadius: 2),
+                     with: .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: 0)))
+            ctx.stroke(Path(roundedRect: strip, cornerRadius: 2), with: .color(Theme.table.rule), lineWidth: 0.5)
+            // Clipped ends, then the two points.
+            let bx = CGFloat(black) * size.width, wx = CGFloat(white) * size.width
+            ctx.fill(Path(CGRect(x: 0, y: 0, width: bx, height: barsH)), with: .color(Theme.table.ink.opacity(0.12)))
+            ctx.fill(Path(CGRect(x: wx, y: 0, width: size.width - wx, height: barsH)), with: .color(Theme.table.ink.opacity(0.12)))
+            for x in [bx, wx] {
+                var line = Path()
+                line.move(to: CGPoint(x: min(max(x, 1), size.width - 1), y: 0))
+                line.addLine(to: CGPoint(x: min(max(x, 1), size.width - 1), y: size.height))
+                ctx.stroke(line, with: .color(Theme.table.accent), lineWidth: 2)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// App Kit's corner radii for Looks' own shapes (8 / 16 / 26).
 enum LooksRadius {
     static let small: CGFloat = 8
@@ -626,6 +714,19 @@ enum LooksDemo {
             if let p = (session.builtIns + session.saved).first(where: { $0.name == preset }) { session.apply(p) }
             if let n = ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_LAYER"].flatMap(Int.init) { session.select(n) }
             if ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_INK"] != nil { session.inkOnly = true }
+            // BESTSHOT_LOOKS_LEVELS=<black>,<white>[,<midtones>] sets the selected layer's levels.
+            if let v = ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_LEVELS"], let i = session.selected {
+                let n = v.split(separator: ",").compactMap { Double($0) }
+                if n.count >= 2 {
+                    session.set("black_point", .number(n[0]), at: i)
+                    session.set("white_point", .number(n[1]), at: i)
+                    if n.count >= 3 { session.set("midtones", .number(n[2]), at: i) }
+                }
+            }
+            if ProcessInfo.processInfo.environment["BESTSHOT_LOOKS_SCROLL"] != nil {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                session.scrollTarget = "looks.levels"
+            }
             session.notice = nil
         }
     }

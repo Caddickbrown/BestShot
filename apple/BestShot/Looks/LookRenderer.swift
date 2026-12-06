@@ -52,6 +52,7 @@ enum LookKernels {
     static let glitch = general("looksGlitch")
     static let mix = colour("looksMix")
     static let inkMask = colour("looksInkMask")
+    static let levels = colour("looksLevels")
 
     static var available: Bool { library != nil }
 }
@@ -198,7 +199,14 @@ final class LookRenderer: @unchecked Sendable {
         kernel?.apply(extent: extent, roiCallback: { _, _ in extent }, arguments: args)
     }
 
-    private func apply(_ l: LookLayer, to image: CIImage, extent: CGRect, unit: CGFloat, time: Double, animate: Bool) throws -> CIImage? {
+    /// The layer's input through its levels, when they're not the defaults.
+    func levelled(_ l: LookLayer, _ image: CIImage, extent: CGRect) -> CIImage {
+        guard let v = LookLevels.of(l), let kernel = LookKernels.levels else { return image }
+        return kernel.apply(extent: extent, arguments: [image, Float(v.black), Float(v.white), Float(v.midtones)])?.cropped(to: extent) ?? image
+    }
+
+    private func apply(_ l: LookLayer, to input: CIImage, extent: CGRect, unit: CGFloat, time: Double, animate: Bool) throws -> CIImage? {
+        let image = levelled(l, input, extent: extent)
         let ink = vector(l.text("ink")), paper = vector(l.text("paper"))
         func n(_ key: String) -> CGFloat { CGFloat(l.number(key)) }
         switch l.effect {

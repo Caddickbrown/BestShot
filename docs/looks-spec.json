@@ -1,0 +1,199 @@
+{
+  "name": "Looks",
+  "version": 1,
+  "updated": "2026-12-06",
+  "about": "Shared definition of Looks: print and screen effects stacked as layers over a photo. BestShot (apple/BestShot/Looks) and Lokai read this so a preset means the same thing in both. Effect ids, parameter ids, ranges and defaults here are the contract; how each app renders them is its own code.",
+  "conventions": {
+    "units": {
+      "refpx": "A length in pixels at a reference image whose short side is 1000 px. Multiply by (shortSide / 1000) for the image being drawn, so a preview and a full-size export look the same.",
+      "unit": "A plain 0...1 amount.",
+      "deg": "Degrees, anticlockwise from the x axis.",
+      "int": "A whole number.",
+      "choice": "One of the listed option ids.",
+      "bool": "true or false.",
+      "color": "sRGB hex, #RRGGBB."
+    },
+    "stacking": "Layers run top to bottom in list order: each layer's input is the output of the layer above it (the first gets the photo). A layer's opacity mixes its output with its input (normal blend). A layer with enabled false is skipped.",
+    "luminance": "Rec. 709: 0.2126 R + 0.7152 G + 0.0722 B, on sRGB values 0...1.",
+    "ink_and_paper": "Where an effect has ink and paper, paper is the background (luminance 1 maps to paper) and ink is the mark (luminance 0 maps to ink).",
+    "animation": "Effects with animated true change with time t (0 <= t < 1 over one loop). Animated export is a short loop: 12 frames at 12 fps (1 s), long side at most 1080 px, GIF (loops forever) or MP4 (H.264). A still render uses t = 0.",
+    "randomness": "Noise is a hash of pixel position (in refpx, so it scales with the image) and the layer's seed, so a render is repeatable. Exact noise patterns need not match between apps.",
+    "unknown_values": "An app reading a preset fills missing parameters with defaults, clamps values to the range, and skips a layer whose effect it doesn't know (keeping it in the preset when saving)."
+  },
+  "layer_fields": {
+    "effect": { "type": "string", "about": "An effect id below." },
+    "enabled": { "type": "bool", "default": true },
+    "opacity": { "type": "unit", "default": 1.0 },
+    "params": { "type": "object", "about": "Parameter id to value, numbers for numeric types, strings for choice and color, true/false for bool." }
+  },
+  "effects": [
+    {
+      "id": "dither",
+      "title": "Dither",
+      "about": "Few-colour image with dithered tones. Error diffusion or an ordered (Bayer 8x8) pattern, on cells of 'pixel' size.",
+      "params": [
+        { "id": "algorithm", "title": "Method", "type": "choice", "options": ["floyd-steinberg", "atkinson", "ordered"], "option_titles": ["Floyd-Steinberg", "Atkinson", "Ordered"], "default": "floyd-steinberg" },
+        { "id": "palette", "title": "Colours", "type": "choice", "options": ["ink-paper", "ink-paper-4", "gameboy", "cga", "full-colour-8"], "option_titles": ["Ink and paper", "4 tones", "Game Boy", "CGA", "8 colours"], "default": "ink-paper", "about": "ink-paper: 2 colours, ink and paper. ink-paper-4: ink, two mixes (1/3, 2/3) and paper. gameboy: #0F380F #306230 #8BAC0F #9BBC0F on luminance. cga: #000000 #55FFFF #FF55FF #FFFFFF, nearest RGB. full-colour-8: the 8 corners of the RGB cube, nearest RGB." },
+        { "id": "pixel", "title": "Pixel size", "type": "refpx", "min": 1, "max": 12, "step": 0.5, "default": 2 },
+        { "id": "contrast", "title": "Contrast", "type": "unit", "min": -1, "max": 1, "step": 0.05, "default": 0, "about": "Applied to the input before dithering: v' = (v - 0.5) * (1 + contrast) + 0.5 (contrast -1 flattens to grey)." }
+      ],
+      "colors": [
+        { "id": "ink", "title": "Ink", "default": "#1B1B1F" },
+        { "id": "paper", "title": "Paper", "default": "#F4F1EA" }
+      ]
+    },
+    {
+      "id": "halftone",
+      "title": "Halftone",
+      "about": "Printed screen: a rotated grid of dots or lines whose size follows darkness. Colour mode uses four CMYK screens at 15, 75, 0 and 45 degrees plus 'angle'.",
+      "params": [
+        { "id": "cell", "title": "Cell size", "type": "refpx", "min": 3, "max": 40, "step": 0.5, "default": 9 },
+        { "id": "angle", "title": "Angle", "type": "deg", "min": 0, "max": 90, "step": 1, "default": 45 },
+        { "id": "shape", "title": "Shape", "type": "choice", "options": ["dot", "line", "square"], "option_titles": ["Dots", "Lines", "Squares"], "default": "dot" },
+        { "id": "mode", "title": "Colour", "type": "choice", "options": ["ink", "cmyk"], "option_titles": ["Ink", "CMYK"], "default": "ink" }
+      ],
+      "colors": [
+        { "id": "ink", "title": "Ink", "default": "#141414" },
+        { "id": "paper", "title": "Paper", "default": "#F6F2E8" }
+      ]
+    },
+    {
+      "id": "risograph",
+      "title": "Risograph",
+      "about": "Two or three spot inks printed with grain and slight misregistration. Each ink's density is the photo's darkness projected onto that ink's absorbance (1 - ink colour); layers multiply on the paper.",
+      "params": [
+        { "id": "inks", "title": "Inks", "type": "int", "min": 2, "max": 3, "step": 1, "default": 2 },
+        { "id": "misregistration", "title": "Misregistration", "type": "refpx", "min": 0, "max": 20, "step": 0.5, "default": 3 },
+        { "id": "grain", "title": "Grain", "type": "unit", "min": 0, "max": 1, "step": 0.05, "default": 0.45 },
+        { "id": "density", "title": "Density", "type": "unit", "min": 0.2, "max": 1.5, "step": 0.05, "default": 1.0 }
+      ],
+      "colors": [
+        { "id": "ink1", "title": "Ink 1", "default": "#FF48B0" },
+        { "id": "ink2", "title": "Ink 2", "default": "#0078BF" },
+        { "id": "ink3", "title": "Ink 3", "default": "#FFE800" },
+        { "id": "paper", "title": "Paper", "default": "#F5F0E6" }
+      ]
+    },
+    {
+      "id": "photocopy",
+      "title": "Photocopy",
+      "about": "Hard-contrast toner copy with speckle and roller streaks.",
+      "params": [
+        { "id": "threshold", "title": "Darkness", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.5, "about": "Luminance where toner starts; higher is darker." },
+        { "id": "contrast", "title": "Contrast", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.75 },
+        { "id": "noise", "title": "Speckle", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.35 },
+        { "id": "streaks", "title": "Streaks", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.3 }
+      ],
+      "colors": [
+        { "id": "ink", "title": "Toner", "default": "#121212" },
+        { "id": "paper", "title": "Paper", "default": "#EFEDE6" }
+      ]
+    },
+    {
+      "id": "etching",
+      "title": "Etching",
+      "about": "Engraved hatching: up to four sets of parallel lines, each set starting at a darker tone and turned a further 45 degrees.",
+      "params": [
+        { "id": "spacing", "title": "Line spacing", "type": "refpx", "min": 2, "max": 20, "step": 0.5, "default": 5 },
+        { "id": "angle", "title": "Angle", "type": "deg", "min": 0, "max": 180, "step": 1, "default": 45 },
+        { "id": "layers", "title": "Cross-hatch", "type": "int", "min": 1, "max": 4, "step": 1, "default": 3 },
+        { "id": "weight", "title": "Line weight", "type": "unit", "min": 0.1, "max": 1, "step": 0.05, "default": 0.55 }
+      ],
+      "colors": [
+        { "id": "ink", "title": "Ink", "default": "#1C1814" },
+        { "id": "paper", "title": "Paper", "default": "#F3EBDD" }
+      ]
+    },
+    {
+      "id": "dot-matrix",
+      "title": "Dot Matrix",
+      "about": "A grid of round lamps (an LED sign or dot display): each lamp's brightness is the cell's luminance in 'levels' steps; paper is the unlit background.",
+      "params": [
+        { "id": "dot", "title": "Dot size", "type": "refpx", "min": 3, "max": 40, "step": 0.5, "default": 10 },
+        { "id": "gap", "title": "Gap", "type": "unit", "min": 0, "max": 0.8, "step": 0.05, "default": 0.25 },
+        { "id": "levels", "title": "Levels", "type": "int", "min": 2, "max": 16, "step": 1, "default": 6 },
+        { "id": "mode", "title": "Colour", "type": "choice", "options": ["ink", "source"], "option_titles": ["Ink", "Photo"], "default": "ink" }
+      ],
+      "colors": [
+        { "id": "ink", "title": "Lamp", "default": "#FFB000" },
+        { "id": "paper", "title": "Background", "default": "#0E0C0A" }
+      ]
+    },
+    {
+      "id": "ascii",
+      "title": "ASCII",
+      "about": "The photo drawn in monospace characters, one per cell (cells are 0.6 as wide as tall). Characters run from lightest to densest; with ink on paper the densest goes where the photo is darkest.",
+      "params": [
+        { "id": "cell", "title": "Text size", "type": "refpx", "min": 5, "max": 40, "step": 0.5, "default": 12, "about": "Cell height." },
+        { "id": "charset", "title": "Characters", "type": "choice", "options": ["standard", "blocks", "binary", "detailed"], "option_titles": ["Standard", "Blocks", "Binary", "Detailed"], "default": "standard", "about": "standard: \" .:-=+*#%@\". blocks: \" ░▒▓█\". binary: \" 01\" (0 lighter). detailed: \" .'`^\\\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$\"." },
+        { "id": "mode", "title": "Colour", "type": "choice", "options": ["ink", "source"], "option_titles": ["Ink", "Photo"], "default": "ink" },
+        { "id": "invert", "title": "Invert", "type": "bool", "default": false, "about": "Densest characters on the lightest parts (for light ink on dark paper)." }
+      ],
+      "colors": [
+        { "id": "ink", "title": "Ink", "default": "#1A1A1A" },
+        { "id": "paper", "title": "Paper", "default": "#F4F1EA" }
+      ]
+    },
+    {
+      "id": "crt",
+      "title": "CRT",
+      "about": "An old tube screen: barrel curve, red/blue fringing, scanlines over an RGB aperture mask, glow and a dark edge. Animated: brightness flickers and a faint bar rolls down once per loop.",
+      "animated": true,
+      "params": [
+        { "id": "scanlines", "title": "Scanlines", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.55 },
+        { "id": "curvature", "title": "Curve", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.3 },
+        { "id": "aberration", "title": "Colour fringe", "type": "refpx", "min": 0, "max": 12, "step": 0.25, "default": 2 },
+        { "id": "glow", "title": "Glow", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.4 },
+        { "id": "flicker", "title": "Flicker", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.35, "about": "Only shows in animated export." }
+      ],
+      "colors": [
+        { "id": "paper", "title": "Bezel", "default": "#050505", "about": "Colour outside the curved screen." }
+      ]
+    },
+    {
+      "id": "glitch",
+      "title": "Glitch",
+      "about": "Horizontal bands of the image slip sideways, colour channels split, some blocks lose bits. Animated: the seed changes each frame.",
+      "animated": true,
+      "params": [
+        { "id": "amount", "title": "Amount", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.45 },
+        { "id": "block", "title": "Band height", "type": "refpx", "min": 4, "max": 120, "step": 1, "default": 28 },
+        { "id": "split", "title": "Channel split", "type": "refpx", "min": 0, "max": 40, "step": 0.5, "default": 6 },
+        { "id": "seed", "title": "Seed", "type": "int", "min": 1, "max": 999, "step": 1, "default": 7 }
+      ],
+      "colors": []
+    },
+    {
+      "id": "pixel-sort",
+      "title": "Pixel Sort",
+      "about": "Runs of pixels whose brightness lies between 'lower' and 'upper' are sorted along each row (or column), dark to light.",
+      "params": [
+        { "id": "lower", "title": "Lower", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.25 },
+        { "id": "upper", "title": "Upper", "type": "unit", "min": 0, "max": 1, "step": 0.01, "default": 0.8 },
+        { "id": "direction", "title": "Direction", "type": "choice", "options": ["horizontal", "vertical"], "option_titles": ["Across", "Down"], "default": "horizontal" },
+        { "id": "key", "title": "Sort by", "type": "choice", "options": ["brightness", "hue", "saturation"], "option_titles": ["Brightness", "Hue", "Saturation"], "default": "brightness" }
+      ],
+      "colors": []
+    }
+  ],
+  "preset_format": {
+    "about": "A preset is a named list of layers. BestShot keeps user presets in its settings (UserDefaults key looks.presets, a JSON array of these). Copy a preset as JSON to move it between apps.",
+    "example": {
+      "name": "Riso poster",
+      "version": 1,
+      "layers": [
+        { "effect": "risograph", "enabled": true, "opacity": 1, "params": { "inks": 2, "misregistration": 4, "grain": 0.5, "density": 1.0, "ink1": "#FF48B0", "ink2": "#0078BF", "ink3": "#FFE800", "paper": "#F5F0E6" } }
+      ]
+    }
+  },
+  "built_in_presets": [
+    { "name": "Zine", "version": 1, "layers": [ { "effect": "photocopy", "enabled": true, "opacity": 1, "params": { "threshold": 0.55, "contrast": 0.8, "noise": 0.4, "streaks": 0.35 } }, { "effect": "halftone", "enabled": true, "opacity": 0.6, "params": { "cell": 7, "angle": 45, "shape": "dot", "mode": "ink" } } ] },
+    { "name": "Riso poster", "version": 1, "layers": [ { "effect": "risograph", "enabled": true, "opacity": 1, "params": { "inks": 2, "misregistration": 4, "grain": 0.5, "density": 1.0 } } ] },
+    { "name": "Terminal", "version": 1, "layers": [ { "effect": "ascii", "enabled": true, "opacity": 1, "params": { "cell": 10, "charset": "standard", "mode": "ink", "invert": true, "ink": "#33FF66", "paper": "#050805" } }, { "effect": "crt", "enabled": true, "opacity": 1, "params": { "scanlines": 0.5, "curvature": 0.25, "aberration": 1.5, "glow": 0.5, "flicker": 0.3 } } ] },
+    { "name": "Game Boy", "version": 1, "layers": [ { "effect": "dither", "enabled": true, "opacity": 1, "params": { "algorithm": "ordered", "palette": "gameboy", "pixel": 4, "contrast": 0.2 } } ] },
+    { "name": "Engraving", "version": 1, "layers": [ { "effect": "etching", "enabled": true, "opacity": 1, "params": { "spacing": 4, "angle": 30, "layers": 4, "weight": 0.5 } } ] },
+    { "name": "VHS", "version": 1, "layers": [ { "effect": "glitch", "enabled": true, "opacity": 1, "params": { "amount": 0.3, "block": 20, "split": 5, "seed": 7 } }, { "effect": "crt", "enabled": true, "opacity": 1, "params": { "scanlines": 0.4, "curvature": 0.15, "aberration": 3, "glow": 0.35, "flicker": 0.4 } } ] },
+    { "name": "Sorted", "version": 1, "layers": [ { "effect": "pixel-sort", "enabled": true, "opacity": 1, "params": { "lower": 0.3, "upper": 0.85, "direction": "vertical", "key": "brightness" } } ] },
+    { "name": "Lamp sign", "version": 1, "layers": [ { "effect": "dot-matrix", "enabled": true, "opacity": 1, "params": { "dot": 12, "gap": 0.3, "levels": 5, "mode": "ink" } } ] }
+  ]
+}

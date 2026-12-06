@@ -338,6 +338,8 @@ struct LooksView: View {
             Text(painted ? "Painted" : "On top of tone and colour").font(.small).foregroundStyle(Theme.table.muted)
         }
         .frame(minHeight: 44)
+        // The icon would push the row's hairline in; keep it in line with the others.
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         .id("looks.paint.row")
     }
 

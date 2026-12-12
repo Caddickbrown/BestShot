@@ -7,7 +7,7 @@ import Foundation
 // Pure, so it's tested on the Mac without a window or a monitor.
 //
 // The shared keys are `kit/specs/KEYS.md`, and none means anything else here:
-// ↑↓ jk move, ↵ open, esc back, x done, n new, / search, ⌘Z undo, ? all keys,
+// ↑↓ move, ↵ open, esc back, x done, n new, / search, ⌘Z undo, ? all keys,
 // ⌥⌘= − size, ⌥⌘P pause. KEYS.md puts sections on ⌘1–9 on a desktop, which leaves
 // 1–5 for stars, and BestShot's own letters are all ones it leaves free. That's why
 // Folders' k (keywords), p (keep) and r (rank) are t, 8 and ⌘2 on the monitor.
@@ -180,7 +180,7 @@ enum MonitorKeymap {
         case .tool:
             return toolKeys(s.tool) + [MonitorBinding("⌘K", "Menu", .menu) { $0.matches(.char("k"), .command) }] + monitorKeys
         case .help:
-            return [move("↑↓ jk", "Scroll"),
+            return [move("↑↓", "Scroll"),
                     MonitorBinding("esc ?", "Close", .escape) { $0.matches(.escape) || isHelp($0) }] + monitorKeys
         case .entry: return entry(s)
         case .finish: return finish(s)
@@ -258,8 +258,8 @@ enum MonitorKeymap {
 
     private static func move(_ keys: String, _ label: String) -> MonitorBinding {
         MonitorBinding(keys, label) { k in
-            if k.matches(.down) || k.matches(.char("j")) { return .move(1) }
-            if k.matches(.up) || k.matches(.char("k")) { return .move(-1) }
+            if k.matches(.down) { return .move(1) }
+            if k.matches(.up) { return .move(-1) }
             return nil
         }
     }
@@ -292,7 +292,7 @@ enum MonitorKeymap {
 
     private static func finish(_ s: MonitorSituation) -> [MonitorBinding] {
         if s.finishBusy { return [] }
-        var keys = [move("↑↓ jk", "Choose")]
+        var keys = [move("↑↓", "Choose")]
         if s.finishChosen {
             keys.append(MonitorBinding("↵", "Go", .submit) { $0.matches(.enter) })
         }
@@ -305,7 +305,7 @@ enum MonitorKeymap {
     private static func list(_ s: MonitorSituation) -> [MonitorBinding] {
         var keys: [MonitorBinding] = []
         if s.rowCount > 0 {
-            keys.append(move("↑↓ jk", "Move"))
+            keys.append(move("↑↓", "Move"))
             keys.append(MonitorBinding("PgUp PgDn", "Page") { k in
                 if k.matches(.pageDown) { return .page(1) }
                 if k.matches(.pageUp) { return .page(-1) }
@@ -415,9 +415,9 @@ enum MonitorKeymap {
                 return nil
             })
         } else {
-            keys.append(MonitorBinding("←→ jk", "Previous, next") { k in
-                if k.matches(.right) || k.matches(.down) || k.matches(.char("j")) || k.matches(.char(" ")) { return .move(1) }
-                if k.matches(.left) || k.matches(.up) || k.matches(.char("k")) { return .move(-1) }
+            keys.append(MonitorBinding("←→", "Previous, next") { k in
+                if k.matches(.right) || k.matches(.down) || k.matches(.char(" ")) { return .move(1) }
+                if k.matches(.left) || k.matches(.up) { return .move(-1) }
                 return nil
             })
         }
@@ -443,11 +443,11 @@ enum MonitorKeymap {
     }
 
     private static func grid(_ s: MonitorSituation) -> [MonitorBinding] {
-        var keys = [MonitorBinding("←→↑↓ jk", "Move") { k in
+        var keys = [MonitorBinding("←→↑↓", "Move") { k in
             if k.matches(.left) { return .move(-1) }
             if k.matches(.right) { return .move(1) }
-            if k.matches(.up) || k.matches(.char("k")) { return .page(-1) }
-            if k.matches(.down) || k.matches(.char("j")) { return .page(1) }
+            if k.matches(.up) { return .page(-1) }
+            if k.matches(.down) { return .page(1) }
             return nil
         }]
         if s.hasPhoto {
@@ -461,9 +461,9 @@ enum MonitorKeymap {
     private static func mediaPhoto(_ s: MonitorSituation) -> [MonitorBinding] {
         var keys: [MonitorBinding] = []
         if s.hasMediaNeighbours {
-            keys.append(MonitorBinding("←→ jk", "Previous, next") { k in
-                if k.matches(.right) || k.matches(.down) || k.matches(.char("j")) || k.matches(.char(" ")) { return .move(1) }
-                if k.matches(.left) || k.matches(.up) || k.matches(.char("k")) { return .move(-1) }
+            keys.append(MonitorBinding("←→", "Previous, next") { k in
+                if k.matches(.right) || k.matches(.down) || k.matches(.char(" ")) { return .move(1) }
+                if k.matches(.left) || k.matches(.up) { return .move(-1) }
                 return nil
             })
         }

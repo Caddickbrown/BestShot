@@ -440,7 +440,7 @@ final class MonitorDeskTests: XCTestCase {
     func testTheBarIsTheTableTheKeysRunFrom() {
         // Everything the bar shows on the photo, by the press that fires it.
         let samples: [String: MonitorPress] = [
-            "←→ jk": MonitorPress(.right), "Home End": MonitorPress(.home), "1–5 0": .typed("3"), "8": .typed("8"), "7": .typed("7"),
+            "←→": MonitorPress(.right), "Home End": MonitorPress(.home), "1–5 0": .typed("3"), "8": .typed("8"), "7": .typed("7"),
             "6": .typed("6"), "9": .typed("9"), "p": .typed("p"), "u": .typed("u"), "t": .typed("t"), "h": .typed("h"), "z": .typed("z"),
             "c": .typed("c"), "i": .typed("i"), "g": .typed("g"), "[ ]": .typed("]"), "f": .typed("f"),
             "x ⌘⌫": .typed("x"), "⌘K /": MonitorPress(.char("k"), .command), "⌘1–6 ⌘,": MonitorPress(.char("2"), .command),
@@ -468,8 +468,10 @@ final class MonitorDeskTests: XCTestCase {
         type("3")
         let situation = desk.situation
         func action(_ press: MonitorPress) -> MonitorAction? { MonitorKeymap.action(for: press, in: situation) }
-        XCTAssertEqual(action(.typed("j")), .move(1))
-        XCTAssertEqual(action(.typed("k")), .move(-1))
+        XCTAssertEqual(action(MonitorPress(.right)), .move(1))
+        XCTAssertEqual(action(MonitorPress(.left)), .move(-1))
+        XCTAssertNil(action(.typed("j")), "j and k don't move: only the arrows do")
+        XCTAssertNil(action(.typed("k")))
         XCTAssertEqual(action(MonitorPress(.char("z"), .command)), .undo)
         XCTAssertEqual(action(.typed("/")), .menu)
         XCTAssertEqual(action(MonitorPress(.char("1"), .command)), .section(.triage))

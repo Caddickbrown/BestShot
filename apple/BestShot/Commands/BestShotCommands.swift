@@ -1,5 +1,20 @@
 import Foundation
 
+/// What to call this device in text: "iPhone", "iPad" or "Mac" (App Kit GUIDE › General, 15 Dec).
+enum DeviceName {
+    static var name: String {
+        if ProcessInfo.processInfo.isiOSAppOnMac || ProcessInfo.processInfo.isMacCatalystApp { return "Mac" }
+        #if os(iOS)
+        var info = utsname(); uname(&info)
+        let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+        let model: String = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine
+        return model.hasPrefix("iPad") ? "iPad" : "iPhone"
+        #else
+        return "Mac"
+        #endif
+    }
+}
+
 // MARK: - Everything BestShot can do, as the ⌘K menu lists it
 //
 // Dan, 17 Nov: "I should always be able to do any action from it." The list is
@@ -460,12 +475,12 @@ struct BestShotCommandList: CommandList {
                 let n = state.waitingDeletes
                 let photos = "\(n) photo\(n == 1 ? "" : "s")"
                 rows.append(Row("triage.waiting.delete", "Delete the \(photos) waiting…",
-                                detail: "From a run that ended early · iOS asks on the phone", symbol: "trash",
+                                detail: "From a run that ended early · iOS asks on the \(DeviceName.name)", symbol: "trash",
                                 step: .confirm(CommandConfirm(prompt: "Delete the \(photos) waiting?", title: "Delete them",
-                                                              detail: "They go to Recently Deleted once you confirm on the phone.",
+                                                              detail: "They go to Recently Deleted once you confirm on the \(DeviceName.name).",
                                                               action: .deleteWaiting)),
                                 synonyms: ["waiting", "ended early", "bin"], destructive: true,
-                                onPhone: "Confirm the delete on the phone."))
+                                onPhone: "Confirm the delete on the \(DeviceName.name)."))
                 rows.append(Row("triage.waiting.keep", "Keep the \(photos) waiting", detail: "They come up in the next run",
                                 symbol: "arrow.uturn.backward", step: .run(.keepWaiting), synonyms: ["waiting", "release", "undecide"]))
             }
@@ -603,7 +618,7 @@ struct BestShotCommandList: CommandList {
             rows.append(Row("organise.resume", "Resume Organising", symbol: "play", step: .run(.resumeOrganise),
                             synonyms: ["continue", "carry on"]))
         }
-        let folder = Row("source.folder", "A folder in Files…", detail: "Chosen on the phone", symbol: "folder",
+        let folder = Row("source.folder", "A folder in Files…", detail: "Chosen on the \(DeviceName.name)", symbol: "folder",
                          step: .run(.organiseFolder), synonyms: ["files", "icloud", "camera import"])
         rows.append(sourcePick(id: "organise.start", title: state.organisePaused ? "Start Organising again…" : "Start Organising…",
                                verb: "Organise", command: BestShotCommand.startOrganise, extra: [folder]))
@@ -752,12 +767,12 @@ struct BestShotCommandList: CommandList {
             }
         }
         rows += [
-            Row("project.importphotos", "Import from Photos…", detail: "Chosen on the phone", symbol: "photo.on.rectangle",
+            Row("project.importphotos", "Import from Photos…", detail: "Chosen on the \(DeviceName.name)", symbol: "photo.on.rectangle",
                 step: .run(.importPhotos), synonyms: ["add", "library"], context: here,
-                onPhone: "Choose the photos on the phone."),
-            Row("project.importfiles", "Import from Files…", detail: "Chosen on the phone", symbol: "folder",
+                onPhone: "Choose the photos on the \(DeviceName.name)."),
+            Row("project.importfiles", "Import from Files…", detail: "Chosen on the \(DeviceName.name)", symbol: "folder",
                 step: .run(.importFiles), synonyms: ["add", "icloud"], context: here,
-                onPhone: "Choose the files on the phone."),
+                onPhone: "Choose the files on the \(DeviceName.name)."),
         ]
         rows += mediaListRows
         if let item = state.mediaItem { rows += mediaItemRows(item) }
@@ -866,19 +881,19 @@ struct BestShotCommandList: CommandList {
                         synonyms: ["create", "add project"]))
         #if os(iOS)
         // The tools are screens of their own, with pickers: chosen on the monitor, they open on the phone.
-        let tools = onMonitor ? "The tool opens on the phone." : nil
-        rows.append(Row("go.joinvideos", "Join Videos", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.joinVideos,
+        let tools = onMonitor ? "The tool opens on the \(DeviceName.name)." : nil
+        rows.append(Row("go.joinvideos", "Join Videos", detail: onMonitor ? "On the \(DeviceName.name)" : nil, symbol: Theme.Symbol.joinVideos,
                         step: .run(.joinVideos), synonyms: ["tools", "merge", "combine", "video"], onPhone: tools))
-        rows.append(Row("go.anticrop", "Anti-Crop", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.antiCrop,
+        rows.append(Row("go.anticrop", "Anti-Crop", detail: onMonitor ? "On the \(DeviceName.name)" : nil, symbol: Theme.Symbol.antiCrop,
                         step: .run(.antiCrop), synonyms: ["tools", "band", "cut", "remove middle"], onPhone: tools))
         #endif
         #if os(iOS) || os(macOS)
-        let photoTools = onMonitor ? "The tool opens on the phone." : nil
-        rows.append(Row("go.glue", "Glue", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.glue,
+        let photoTools = onMonitor ? "The tool opens on the \(DeviceName.name)." : nil
+        rows.append(Row("go.glue", "Glue", detail: onMonitor ? "On the \(DeviceName.name)" : nil, symbol: Theme.Symbol.glue,
                         step: .run(.glue), synonyms: ["tools", "join photos", "combine", "collage", "stitch", "side by side"], onPhone: photoTools))
-        rows.append(Row("go.multicrop", "Multi crop", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.multiCrop,
+        rows.append(Row("go.multicrop", "Multi crop", detail: onMonitor ? "On the \(DeviceName.name)" : nil, symbol: Theme.Symbol.multiCrop,
                         step: .run(.multiCrop), synonyms: ["tools", "scan", "split", "contact sheet", "extract photos"], onPhone: photoTools))
-        rows.append(Row("go.looks", "Looks", detail: onMonitor ? "On the phone" : nil, symbol: Theme.Symbol.looks,
+        rows.append(Row("go.looks", "Looks", detail: onMonitor ? "On the \(DeviceName.name)" : nil, symbol: Theme.Symbol.looks,
                         step: .run(.looks), synonyms: ["tools", "effects", "filters", "dither", "halftone", "riso", "ascii", "crt", "glitch", "pixel sort", "print"],
                         onPhone: photoTools))
         #endif

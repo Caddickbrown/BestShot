@@ -54,7 +54,7 @@ struct MonitorRoot: View {
         return VStack(spacing: 0) {
             // A photo, a list or a name only ever draw down the last branch.
             if desk.isLocked {
-                MonitorNotice(title: "BestShot", line: "Unlock your phone and open BestShot to continue.",
+                MonitorNotice(title: "BestShot", line: "Unlock your \(DeviceName.name) and open BestShot to continue.",
                               palette: Theme.viewfinder, metrics: metrics)
             } else if desk.isPaused {
                 MonitorNotice(title: "Paused", line: "esc or ⌥⌘P to resume", palette: Theme.viewfinder, metrics: metrics)
@@ -639,10 +639,10 @@ private struct MonitorOverlayView: View {
     }
 
     private func summary(_ waiting: Int, _ finish: MonitorFinish) -> String {
-        if finish.isDeleting { return "Confirm on your phone. iOS asks there." }
+        if finish.isDeleting { return "Confirm on your \(DeviceName.name). iOS asks there." }
         if let message = finish.message { return message }
         if waiting == 0 { return "Nothing marked to delete." }
-        return "\(waiting == 1 ? "1 photo goes" : "\(waiting) photos go") to Recently Deleted, recoverable for 30 days. iOS asks on the phone first."
+        return "\(waiting == 1 ? "1 photo goes" : "\(waiting) photos go") to Recently Deleted, recoverable for 30 days. iOS asks on the \(DeviceName.name) first."
     }
 
     private func title(_ choice: MonitorFinish.Choice, _ waiting: Int) -> String {
@@ -713,7 +713,7 @@ private struct MonitorToolScreen: View {
                 let scale = fit(CGSize(width: plan.width, height: plan.height), in: area) * s.zoom
                 GlueCanvasPicture(session: s, plan: plan, scale: scale)
             } else {
-                Text("Add at least two photos on the phone.").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
+                Text("Add at least two photos on the \(DeviceName.name).").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
             }
         case .multiCrop(let s):
             if let source = s.source {
@@ -724,13 +724,13 @@ private struct MonitorToolScreen: View {
                 }
                 .frame(width: CGFloat(source.width) * scale, height: CGFloat(source.height) * scale)
             } else {
-                Text("Choose an image on the phone.").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
+                Text("Choose an image on the \(DeviceName.name).").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
             }
         case .looks(let s):
             if let image = s.shown {
                 Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit()
             } else {
-                Text("Choose a photo on the phone.").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
+                Text("Choose a photo on the \(DeviceName.name).").font(.system(size: metrics.text)).foregroundStyle(palette.muted)
             }
         }
     }

@@ -176,7 +176,7 @@ enum MonitorKeymap {
         case .paused:
             return [MonitorBinding("esc ⌥⌘P", "Resume", .pause) { $0.matches(.escape) || isPause($0) }, textSize]
         case .phoneSheet:
-            return [MonitorBinding("esc", "Close what's on the phone", .escape) { $0.matches(.escape) }]
+            return [MonitorBinding("esc", "Close what's on the \(DeviceName.name)", .escape) { $0.matches(.escape) }]
         case .tool:
             return toolKeys(s.tool) + [MonitorBinding("⌘K", "Menu", .menu) { $0.matches(.char("k"), .command) }] + monitorKeys
         case .help:

@@ -283,7 +283,7 @@ final class MonitorDesk {
     private(set) var organiseFromFolder = false
     /// The phone is to show its folder picker. Its window watches this.
     private(set) var wantsFolder = false
-    static let folderPrompt = "Choose the folder on your phone."
+    static let folderPrompt = "Choose the folder on your \(DeviceName.name)."
 
     // Looking at photos
     private(set) var filter = MonitorFilter()
@@ -821,10 +821,10 @@ final class MonitorDesk {
         guard library.hasPhotoAccess else {
             if library.canAskForPhotoAccess {
                 return [MonitorRow(id: "allow", title: "Allow access to Photos",
-                                   detail: "The question comes up on the phone", action: .allowPhotos)]
+                                   detail: "The question comes up on the \(DeviceName.name)", action: .allowPhotos)]
             }
             return [MonitorRow(id: "denied", title: "BestShot can't see your photos",
-                               detail: "Turn on access in Settings on the phone")]
+                               detail: "Turn on access in Settings on the \(DeviceName.name)")]
         }
         var rows = choiceRows(order: order, source: source, orderAction: MonitorRowAction.order, sourceAction: MonitorRowAction.source)
         if library.triageIDs.isEmpty {
@@ -895,7 +895,7 @@ final class MonitorDesk {
             for i in rows.indices where rows[i].group == "Source" { rows[i].isOn = false }
         }
         rows.append(MonitorRow(id: "source-folder", title: organiseFolder?.lastPathComponent ?? "A folder in Files…",
-                               detail: organiseFolder == nil ? "Chosen on the phone" : "A folder in Files · ↵ to choose another",
+                               detail: organiseFolder == nil ? "Chosen on the \(DeviceName.name)" : "A folder in Files · ↵ to choose another",
                                group: "Folder", isOn: organiseFromFolder, action: .organiseFolder))
         if library.organisePhoto != nil {
             rows.append(MonitorRow(id: "resume-organise", title: "Resume Organising", detail: library.organiseProgress,

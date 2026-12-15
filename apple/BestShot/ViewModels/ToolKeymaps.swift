@@ -105,10 +105,14 @@ enum GlueCommand: Equatable {
   case fade(Int)
   /// ⌥[ / ⌥]: the focused join's own fade.
   case joinFade(Int)
+  /// ⌥- / ⌥=: the focused join's own gap or overlap.
+  case joinGap(Int)
   /// `\`: the before view. Nil switches it; held keys say on and off.
   case before(Bool?)
   case turn(Int)
   case remove, lineUp, glue, escape, undo, redo
+  /// X: free layout, hold drags to side to side, then up and down, then free again.
+  case cycleAxisLock
   case zoom(CanvasZoomCommand)
 }
 
@@ -148,6 +152,9 @@ enum GlueKeymap {
       }
       if key == KeyEquivalent("[") { return .joinFade(-10) }
       if key == KeyEquivalent("]") { return .joinFade(10) }
+      // ⌥- and ⌥= type dashes and ≠ on most layouts; the key is what counts.
+      if key == KeyEquivalent("-") || ["–", "—"].contains(text) { return .joinGap(10) }
+      if key == KeyEquivalent("=") || ["≠", "±"].contains(text) { return .joinGap(-10) }
     }
     switch text {
     case "\\": return .before(nil)
@@ -160,6 +167,7 @@ enum GlueKeymap {
     case "]", "}": return .fade(10)
     case "r": return .turn(shift ? -90 : 90)
     case "l": return .lineUp
+    case "x": return free ? .cycleAxisLock : nil
     default: return nil
     }
   }

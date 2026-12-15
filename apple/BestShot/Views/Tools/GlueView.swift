@@ -183,6 +183,11 @@ struct GlueView: View {
             ToolIcon(label: "In a line", symbol: "rectangle.split.3x1", active: session.edit.arrangement == "line") { session.setArrangement("line") }
             ToolIcon(label: "In a grid", symbol: "square.grid.2x2", active: session.edit.arrangement == "grid") { session.setArrangement("grid") }
             ToolIcon(label: "Free (jagged)", symbol: "square.on.square.dashed", active: session.isFree) { session.setArrangement("free") }
+            if session.isFree {
+                ToolIcon(label: session.axisLock.label, symbol: session.axisLock.symbol, key: "X",
+                         active: session.axisLock != .off) { session.cycleAxisLock() }
+                    .accessibilityIdentifier("glue.axisLock")
+            }
             if session.edit.arrangement == "grid" {
                 Stepper(value: Binding(get: { columns }, set: { v in session.change { $0.columns = max(1, min(session.images.count, v)) } }), in: 1...max(1, session.images.count)) {
                     Text("\(columns) across").font(.small).monospacedDigit()
@@ -260,6 +265,9 @@ struct GlueView: View {
         return VStack(alignment: .leading, spacing: 4) {
             if !session.isFree { joinRow(plan) }
             fadeRow(overlap)
+            if !session.isFree, let k = session.focusedJoin, let plan, plan.joins.indices.contains(k) {
+                joinGapRow(k, plan: plan)
+            }
             if let k = session.focusedJoin, let plan, plan.joins.indices.contains(k), plan.joins[k].join_px < 0 {
                 joinFadeRow(k, overlap: Double(-plan.joins[k].join_px))
             }
@@ -325,12 +333,30 @@ struct GlueView: View {
         if let error = session.error { ToolError(text: error) }
     }
 
+    /// The focused join's own gap or overlap (Dan, 15 Dec: "different overlaps per join"), or the shared one.
+    private func joinGapRow(_ k: Int, plan: GluePlan) -> some View {
+        let own = session.hasOwnGap(k)
+        let value = session.gap(atJoin: k)
+        let maxOverlap = Double(max(plan.max_overlap_px, 0))
+        let label = value < 0 ? "\(-value) px over" : (value == 0 ? "Touching" : "\(value) px gap")
+        return HStack(spacing: 10) {
+            Text("This join").font(.small).foregroundStyle(Theme.table.muted)
+            Slider(value: Binding(get: { Double(-value) }, set: { session.dragJoinGap(k, -Int($0.rounded())) }),
+                   in: -200...max(maxOverlap, 1), onEditingChanged: editing)
+                .accessibilityLabel("This join's overlap")
+            Text(label).font(.small).monospacedDigit().frame(width: 84, alignment: .trailing)
+            ToolIcon(label: "Same overlap as the others", symbol: "link", active: !own) { session.setJoinGap(k, nil) }
+                .disabled(!own)
+        }
+        .help("The gap or overlap at the join after the focused photo (⌥- / ⌥=)")
+    }
+
     /// The focused join's own fade (Dan: a fade per join), or the shared one.
     private func joinFadeRow(_ k: Int, overlap: Double) -> some View {
         let own = session.hasOwnFade(k)
         let value = session.fade(atJoin: k)
         return HStack(spacing: 10) {
-            Text("This join").font(.small).foregroundStyle(Theme.table.muted)
+            Text("Its fade").font(.small).foregroundStyle(Theme.table.muted)
             Slider(value: Binding(get: { Double(value) }, set: { session.dragJoinFade(k, Int($0.rounded())) }),
                    in: 0...max(overlap, 1), onEditingChanged: editing)
             Text(value == 0 ? "Straight" : "\(value) px").font(.small).monospacedDigit().frame(width: 64, alignment: .trailing)

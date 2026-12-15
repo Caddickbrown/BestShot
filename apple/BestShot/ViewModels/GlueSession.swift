@@ -8,6 +8,9 @@ final class GlueSession {
   var edit = GlueConfiguration()
   /// Index into `images` (and `edit.sources`).
   var focused: Int?
+  /// Free layout: dragging a photo can be held to one direction (Dan, 15 Dec: "we need to be able to lock an
+  /// axis"), so a photo moved to line up a horizon doesn't drift up or down.
+  var axisLock: GlueAxisLock = .off
   var format = ToolOutputFormat.saved("glue") { didSet { format.save("glue") } }
   var result: URL?
   var error: String?
@@ -193,6 +196,24 @@ final class GlueSession {
       e.seams[k].fade_px = value.map { max(0, min(4000, $0)) }
     }
   }
+  /// Join `k`'s own gap (+) or overlap (−), or the shared one (Dan, 15 Dec: "different overlaps per join").
+  func gap(atJoin k: Int) -> Int { edit.seams.indices.contains(k) ? edit.seams[k].join_px ?? edit.join_px : edit.join_px }
+  func hasOwnGap(_ k: Int) -> Bool { edit.seams.indices.contains(k) && edit.seams[k].join_px != nil }
+  /// Join `k`'s own gap or overlap; nil goes back to the shared one. An overlap the photos can't give is refused.
+  func setJoinGap(_ k: Int, _ value: Int?) {
+    change { e in
+      while e.seams.count <= k { e.seams.append(.init()) }
+      e.seams[k].join_px = value.map { max(-100_000, min(2000, $0)) }
+    }
+    if validation != nil { undo() }
+  }
+  /// For the slider: no Undo step per move, and a value the photos can't give is held at the last good one.
+  func dragJoinGap(_ k: Int, _ value: Int) {
+    while edit.seams.count <= k { edit.seams.append(.init()) }
+    let before = edit.seams[k].join_px
+    edit.seams[k].join_px = max(-100_000, min(2000, value))
+    if (try? edit.plan()) == nil { edit.seams[k].join_px = before }
+  }
   /// For the slider: no Undo step per move.
   func dragJoinFade(_ k: Int, _ value: Int) {
     while edit.seams.count <= k { edit.seams.append(.init()) }
@@ -208,8 +229,12 @@ final class GlueSession {
   }
   func moveFree(_ index: Int, dx: Double, dy: Double) {
     guard edit.free.indices.contains(index) else { return }
-    edit.free[index].x += dx
-    edit.free[index].y += dy
+    edit.free[index].x += axisLock == .vertical ? 0 : dx
+    edit.free[index].y += axisLock == .horizontal ? 0 : dy
+  }
+  func cycleAxisLock() {
+    axisLock = axisLock.next
+    notice = axisLock.notice
   }
   func nudgeFree(dx: Int, dy: Int) {
     guard let i = focused, isFree else { return }
@@ -265,10 +290,16 @@ final class GlueSession {
     case .joinFade(let d):
       guard let k = focusedJoin else { return true }
       setJoinFade(k, fade(atJoin: k) + d)
+    case .joinGap(let d):
+      guard let k = focusedJoin, !isFree else { return true }
+      setJoinGap(k, gap(atJoin: k) + d)
     case .before(let on): before = on ?? !before
     case .turn(let d): turn(d)
     case .remove: if let i = focused { removePhoto(i) }
     case .lineUp: lineUp()
+    case .cycleAxisLock:
+      guard isFree else { return false }
+      cycleAxisLock()
     case .glue: glue()
     case .undo: undo()
     case .redo: redo()
@@ -393,5 +424,40 @@ final class GlueSession {
   func cancel() {
     job?.cancel()
     task?.cancel()
+  }
+}
+
+
+/// Which way a photo may move when dragged in the free layout.
+enum GlueAxisLock: Equatable {
+  case off, horizontal, vertical
+
+  var next: GlueAxisLock {
+    switch self {
+    case .off: .horizontal
+    case .horizontal: .vertical
+    case .vertical: .off
+    }
+  }
+  var label: String {
+    switch self {
+    case .off: "Move freely"
+    case .horizontal: "Move side to side only"
+    case .vertical: "Move up and down only"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .off: "arrow.up.and.down.and.arrow.left.and.right"
+    case .horizontal: "arrow.left.and.right"
+    case .vertical: "arrow.up.and.down"
+    }
+  }
+  var notice: String {
+    switch self {
+    case .off: "Photos move freely."
+    case .horizontal: "Photos move side to side only."
+    case .vertical: "Photos move up and down only."
+    }
   }
 }

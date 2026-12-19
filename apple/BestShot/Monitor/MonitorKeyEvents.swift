@@ -99,6 +99,7 @@ enum MonitorChords {
         add(",", .command, title: "Settings")
         for section in MonitorSection.allCases { add(String(section.rawValue), .command, title: section.title) }
         add(backspace, .command, title: "Finish Triage")
+        add("s", [.command, .shift], title: "Copy Photo")
         // ⌘. is Esc on keyboards that have none.
         add(".", .command)
         add("/", .command, title: "All Keys")

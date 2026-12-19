@@ -12,6 +12,12 @@ A native photo culling and ranking app, fully on-device. It shares its look
   to take it off); on a keyboard, `1`-`5`, `0`, `6`-`9` as in Folders. Green
   keeps, yellow skips, red marks it for deleting, blue and purple are labels
   only. They're the marks the monitor shows, and Undo takes them back in turn.
+  The top bar is **Share** (⇧⌘S: the photo's own file at full quality with its
+  metadata, a Live Photo as still and movie, a video as the video) and **⋯**
+  (See the whole set `G`, Done `X`, Commands `⌘K`). Sharing decides nothing;
+  after a share, "Mark to delete" is one tap under the photo. On a monitor
+  ⇧⌘S copies the photo to the clipboard instead, as no share sheet can be
+  worked there.
 - **Rank**: put your Triage keepers in order, best first. Use **Compare**
   (two photos side by side; pick the better one) or drag photos into place.
   **Save as album** writes the order to a "BestShot · Ranked" album in Photos.

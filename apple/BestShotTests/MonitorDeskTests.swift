@@ -8,6 +8,8 @@ final class FakeMonitorLibrary: MonitorLibrary {
     var hasPhotoAccess = true
     var canAskForPhotoAccess = false
     func askForPhotoAccess() async {}
+    var copied: [String] = []
+    func copyPhoto(_ id: String) async -> String? { copied.append(id); return "Photo copied: paste it into any app." }
 
     var triageIDs: [String] = []
     var triageIndex = 0
@@ -445,7 +447,7 @@ final class MonitorDeskTests: XCTestCase {
             "c": .typed("c"), "i": .typed("i"), "g": .typed("g"), "[ ]": .typed("]"), "f": .typed("f"),
             "x ⌘⌫": .typed("x"), "⌘K /": MonitorPress(.char("k"), .command), "⌘1–6 ⌘,": MonitorPress(.char("2"), .command),
             "?": MonitorPress(.char("/"), .shift, text: "?"), "esc": MonitorPress(.escape), "⌥⌘P": MonitorPress(.char("p"), [.command, .option]),
-            "⌥⌘= −": MonitorPress(.char("="), [.command, .option]),
+            "⌥⌘= −": MonitorPress(.char("="), [.command, .option]), "⇧⌘S": MonitorPress(.char("s"), [.command, .shift]),
         ]
         let situation = desk.situation
         for binding in desk.keys {

@@ -47,6 +47,8 @@ enum BestShotCommand: Equatable {
     /// The monitor's loupe.
     case zoom, pinCompare, swapSides, info
     case grid
+    /// The photo's own file: the share sheet on the phone, the clipboard on the monitor.
+    case sharePhoto
     case nextUndecided(Int)
     /// Opens the way out, which asks before anything is deleted.
     case finishTriage
@@ -280,6 +282,14 @@ struct BestShotCommandList: CommandList {
                 Row("photo.skip", "Skip", detail: "Comes round again next time", symbol: "forward",
                     step: .run(.skip), synonyms: ["later", "pass"], context: here),
             ]
+        }
+        // Share: the phone's share sheet; the monitor, where no sheet can be worked, copies the file to paste anywhere.
+        if state.screen == .triage || (onMonitor && state.screen == .triageGrid) {
+            rows.append(onMonitor
+                ? Row("photo.share", "Copy photo", detail: "⇧⌘S · paste it into any app", symbol: "doc.on.doc",
+                      step: .run(.sharePhoto), synonyms: ["share", "send", "airdrop", "export", "clipboard"], context: here)
+                : Row("photo.share", "Share…", detail: "Stays as it is in Triage", symbol: "square.and.arrow.up",
+                      step: .run(.sharePhoto), synonyms: ["send", "airdrop", "message", "export"], context: here))
         }
         // Typed pieces: as one untyped closure it was too much for the CI Xcode's type checker.
         let stars: [Row] = (0...5).map { (n: Int) -> Row in

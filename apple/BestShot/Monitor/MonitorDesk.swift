@@ -133,6 +133,9 @@ struct MonitorMediaItem: Identifiable, Equatable {
 /// is held behind this, not by the monitor, so the monitor can come and go.
 @MainActor
 protocol MonitorLibrary: AnyObject {
+    /// The photo's own file to the clipboard; what to say after.
+    func copyPhoto(_ id: String) async -> String?
+
     // Photos access
     var hasPhotoAccess: Bool { get }
     var canAskForPhotoAccess: Bool { get }
@@ -345,6 +348,13 @@ final class MonitorDesk {
 
     private func spawn(_ body: @escaping @MainActor () async -> Void) {
         work = Task { await body() }
+    }
+
+    /// Share, on the monitor: the photo's own file on the clipboard, to paste
+    /// into any app. Nothing about the photo changes.
+    private func copyPhoto() {
+        guard let id = current else { return }
+        spawn { [library] in self.notice = await library.copyPhoto(id) }
     }
 
     init(library: MonitorLibrary, marks: PhotoMarkStore) {
@@ -587,6 +597,7 @@ final class MonitorDesk {
         case .filters: push(.filters)
         case .info: showInfo.toggle()
         case .finish: openFinish()
+        case .copyPhoto: copyPhoto()
         case .nextUnreviewed(let by): nextUnreviewed(by)
         case .choose(let choice): compareBoard?.compare?.choose(choice)
         case .compareUndo: compareBoard?.compare?.undo()
@@ -1695,6 +1706,7 @@ extension MonitorDesk {
             toggleGrid()
         case .nextUndecided(let by): nextUnreviewed(by)
         case .finishTriage: openFinish()
+        case .sharePhoto: copyPhoto()
 
         case .filters:
             stackForPhotos()

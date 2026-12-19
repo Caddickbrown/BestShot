@@ -4,6 +4,20 @@ What's changed in BestShot, newest first, in plain English. The same text goes
 in the GitHub release and the App Store's "What's New", and the newest entry
 shows once on the device after an update.
 
+## Unreleased — Share from Triage (19 December 2026)
+
+### Triage
+- Share the photo in front of you (⇧⌘S): the photo itself at full quality,
+  with its place and camera details, as Photos shares it. A Live Photo goes
+  as Live where the app you share to takes it, a video as the video.
+- Sharing changes nothing in Triage. Once it's shared, "Mark to delete" sits
+  under the photo for one tap, if you want it gone; it's never done for you,
+  and Undo takes it back.
+- The top bar is now Share and ⋯. The ⋯ menu holds See the whole set (G),
+  Done (X) and Commands (⌘K), with their keys shown when a keyboard is
+  connected.
+- On a monitor, ⇧⌘S copies the photo, to paste into any app.
+
 ## Unreleased — Looks (6 December 2026)
 
 ### Looks (iPhone, iPad, Mac)

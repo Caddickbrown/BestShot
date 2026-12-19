@@ -75,6 +75,8 @@ enum MonitorAction: Equatable {
     case move(Int), moveRow(Int), page(Int), first, last, open
     case rate(Int), label(LabelColour), clearMark, favourite, tag, zoom, pan(x: Int, y: Int)
     case compare, swapCompare, grid, filters, info, finish, nextUnreviewed(Int)
+    /// The photo's file to the clipboard: the monitor's Share, where no share sheet can be worked.
+    case copyPhoto
     case choose(RankChoice), compareUndo, startCompare
     case nextPhoto, skipPhoto, newAlbum
     case type(String), deleteLetter, complete, submit
@@ -390,6 +392,7 @@ enum MonitorKeymap {
                 if k.text == "[" { return .nextUnreviewed(-1) }
                 return nil
             })
+            keys.append(MonitorBinding("⇧⌘S", "Copy photo", .copyPhoto) { $0.matches(.char("s"), [.command, .shift]) })
         }
         keys.append(MonitorBinding("f", "Filters", .filters) { $0.matches(.char("f")) })
         keys.append(MonitorBinding("x ⌘⌫", "Finish", .finish) { $0.matches(.char("x")) || $0.matches(.backspace, .command) })

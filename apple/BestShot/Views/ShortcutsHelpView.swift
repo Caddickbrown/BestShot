@@ -18,6 +18,8 @@ struct ShortcutsHelpView: View {
         ("6 7 8 9", "Folders: red, yellow, green, blue; again to clear"),
         ("K", "Folders: keywords"),
         ("⌘⌫", "Folders: Trash all red"),
+        ("⇧⌘S", "Triage: share the photo (on a monitor, copy it)"),
+        ("G / X", "Triage: the whole set / Done"),
         ("?", "On a monitor: every key that works there"),
     ]
 

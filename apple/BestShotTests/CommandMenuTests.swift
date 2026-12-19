@@ -233,6 +233,30 @@ final class CommandMenuTests: XCTestCase {
         XCTAssertTrue(ids.contains("photo.colour.red"), "the same marks as the monitor")
     }
 
+    // MARK: Share (Dan, 19 Dec)
+
+    func testShareIsOnThePhotoOnBothDisplays() {
+        let phoneShare = everything(phone(.triage)).first { $0.id == "photo.share" }
+        XCTAssertEqual(phoneShare?.title, "Share…", "the phone's share sheet")
+        XCTAssertFalse(phoneShare?.destructive ?? true, "sharing never deletes")
+        let monitorShare = everything(desk.commandState()).first { $0.id == "photo.share" }
+        XCTAssertEqual(monitorShare?.title, "Copy photo", "no share sheet on the monitor: the file to paste")
+    }
+
+    func testShareOnTheMonitorCopiesAndDecidesNothing() async {
+        let before = library.decision("a")
+        XCTAssertTrue(desk.handle(MonitorPress(.char("s"), [.command, .shift])))
+        await desk.work?.value
+        XCTAssertEqual(library.copied, ["a"], "the photo on screen")
+        XCTAssertEqual(library.decision("a"), before, "sharing isn't a decision")
+        XCTAssertEqual(desk.current, "a", "and doesn't move on")
+        XCTAssertEqual(desk.notice, "Photo copied: paste it into any app.")
+        // The menu's row does the same.
+        DeskMenu.choose("copy photo", on: desk)
+        await desk.work?.value
+        XCTAssertEqual(library.copied, ["a", "a"])
+    }
+
     func testThePhoneMarksItsOwnPhoto() {
         let state = phone(.triage)
         XCTAssertEqual(state.photo?.id, "a")

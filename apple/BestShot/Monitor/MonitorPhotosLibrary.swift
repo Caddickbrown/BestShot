@@ -90,6 +90,20 @@ final class MonitorPhotosLibrary: MonitorLibrary {
 
     func toggleFavourite() { triage.session?.toggleFavourite() }
 
+    func copyPhoto(_ id: String) async -> String? {
+        guard let asset = asset(id) else { return "That photo isn't in the library any more." }
+        do {
+            let urls = try await PhotoShare.files(for: asset)
+            #if os(iOS)
+            guard PhotoShare.copy(urls) else { return "The photo couldn't be copied." }
+            #endif
+            return PhotoShare.kind(of: asset) == .video ? "Video copied: paste it into any app."
+                : "Photo copied: paste it into any app."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     var sources: [(option: TriageSourceOption, title: String)] {
         TriageSourceOption.quick.map { ($0, $0.title) }
             + AlbumList.sources(albums, query: "", title: \.localizedTitle, count: { self.albumCounts[$0.localIdentifier] })

@@ -8,6 +8,9 @@
 #   KEEP_SIMS=1 apple/uitests/run.sh        leave the simulators it made
 #   BESTSHOT_UI_DD=<dir>                    keep the build between runs
 #   BESTSHOT_UI_OUT=<dir>                   where the screenshots go
+#   BESTSHOT_UI_HAVE_LOCK=1                 the caller holds ~/claude-dd/sim.lock already
+#   BESTSHOT_UI_ONLY="A/test B"             which tests (default MainMenuWalkthrough/testMainMenu;
+#                                           TriageTopBar is Triage's bar and its Share)
 #
 # Needs the Rust core built first (scripts/build-core.sh). It runs on fresh
 # simulators, whose Photos library has only Apple's sample pictures.
@@ -30,7 +33,10 @@ CONFIGS=(
   "ipad-ax-land     pad    dark  landscape   UICTContentSizeCategoryAccessibilityXXXL"
   "iphone-dark      phone  dark  portrait    -"
   "iphone-light     phone  light portrait    -"
+  "iphone-ax        phone  dark  portrait    UICTContentSizeCategoryAccessibilityXXXL"
 )
+ONLY=()
+for t in ${BESTSHOT_UI_ONLY:-MainMenuWalkthrough/testMainMenu}; do ONLY+=("-only-testing:BestShotUITests/$t"); done
 WANT=("$@")
 
 PHONE=""; PAD=""; LOCKED=""
@@ -54,7 +60,7 @@ nice -n 10 xcodebuild -project BestShot.xcodeproj -scheme BestShotUITests -desti
   || { tail -40 "$OUT/build.log" >&2; exit 1; }
 
 echo "== simulators (waiting for the lock)"
-if [[ -d "$HOME/claude-dd" ]]; then
+if [[ -d "$HOME/claude-dd" && -z "${BESTSHOT_UI_HAVE_LOCK:-}" ]]; then
   for _ in $(seq 180); do mkdir "$HOME/claude-dd/sim.lock" 2>/dev/null && { LOCKED=1; break; }; sleep 20; done
   [[ -n "$LOCKED" ]] || { echo "the simulator lock stayed taken for an hour" >&2; exit 1; }
 fi
@@ -86,7 +92,7 @@ for c in "${CONFIGS[@]}"; do
   if TEST_RUNNER_BESTSHOT_UI_RUN=$name TEST_RUNNER_BESTSHOT_UI_OUT="$OUT" TEST_RUNNER_BESTSHOT_UI_ORIENT=$orient \
      TEST_RUNNER_BESTSHOT_UI_TEXT=$text \
      xcodebuild -project BestShot.xcodeproj -scheme BestShotUITests -destination "id=$sim" -derivedDataPath "$DD" \
-     test-without-building -only-testing:BestShotUITests/MainMenuWalkthrough/testMainMenu > "$OUT/$name-test.log" 2>&1; then
+     test-without-building "${ONLY[@]}" > "$OUT/$name-test.log" 2>&1; then
     echo "   passed"
     # Screenshots come out in the portrait frame: turn the landscape ones upright.
     if [[ $orient == landscape ]]; then

@@ -123,7 +123,7 @@ enum BestShotCommandMenu {
         case .skip: triage?.skip()
         case .undo:
             if app.place == .organise { say { await library.undoOrganise() } } else { triage?.undo() }
-        case .grid, .finishTriage:
+        case .grid, .finishTriage, .sharePhoto:
             app.send(command)
 
         case .triageOrder(let order): defaults.set(order.rawValue, forKey: BestShotCommandState.triageOrderKey)
